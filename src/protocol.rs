@@ -1,4 +1,5 @@
 use crossbeam_channel::Sender;
+use serde_json::Value;
 
 use crate::apron::*;
 
@@ -17,9 +18,9 @@ pub struct ServerRequest {
 pub enum ServerArgs {
   Bytes(Vec<u8>),
   ChatHistory(Vec<ApronFrame>),
-  ChatFrame(ApronFrame),
+  ChatFrame((Option<ApronId>,ApronFrame)),
   ChatRoom((ApronRoom,Vec<ApronFrame>)),
-  ChatUser(ApronUser),
+  ChatUser((Option<ApronId>,ApronUser)),
   ChatId(ApronId),
   Id(u64),
   Text(String),
@@ -31,11 +32,13 @@ pub enum ServerArgs {
 #[derive(Debug, Clone)]
 pub enum ServerResponse {
   Bytes(Vec<u8>),
-  ChatHistory(Vec<ApronFrame>),
+  ChatError(ApronError),
   ChatFrame(ApronFrame),
-  ChatRoom((ApronRoom,Vec<ApronFrame>)),
-  ChatUser(ApronUser),
+  ChatHistory(Vec<ApronFrame>),
   ChatId(ApronId),
+  ChatRoom((ApronRoom,Vec<ApronFrame>)),
+  ChatResult(ApronResult<Value>),
+  ChatUser(ApronUser),
   Id(u64),
   Text(String),
   Error(String),

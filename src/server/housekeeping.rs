@@ -20,11 +20,33 @@ impl Server {
         },
         "message" => {
           let response: ServerResponse = match request.args {
-            ServerArgs::ChatFrame(frame) => match self.store.append_to_room(&frame) {
-              Some(reply) => ServerResponse::ChatFrame(reply),
-              None        => ServerResponse::None,
+            ServerArgs::ChatFrame((id,frame)) => match id {
+              Some(id) => {
+                match self.store.append_to_room(&id,&frame) {
+                  Ok(reply) => ServerResponse::ChatResult(reply),
+                  Err(err)  => ServerResponse::ChatError(err),
+                }
+              },
+              _ => ServerResponse::Error("Request ID required for message requests to server.".to_string()),
             }
-            _ => ServerResponse::Error("Invalid arguments.".to_string()),
+            _ => ServerResponse::Error("Invalid server arguments.".to_string()),
+          };
+          if request.sender.send(response).is_err() {
+            log::error!("Server handler disconnected.");
+          }
+        },
+        "auth" => {
+          let response: ServerResponse = match request.args {
+            ServerArgs::ChatFrame((id,frame)) => match id {
+              Some(id) => {
+                match self.store.auth(&id,&frame) {
+                  Ok(user) => ServerResponse::ChatUser(user),
+                  Err(err) => ServerResponse::ChatError(err),
+                }
+              },
+              _ => ServerResponse::Error("Request ID required for auth requests to server.".to_string()),
+            }
+            _ => ServerResponse::Error("Invalid server arguments.".to_string()),
           };
           if request.sender.send(response).is_err() {
             log::error!("Server handler disconnected.");
@@ -44,9 +66,12 @@ impl Server {
         },
         "update_user" => {
           let response: ServerResponse = match request.args {
-            ServerArgs::ChatUser(user) => match self.store.update_user(&user) {
-              Some(user) => ServerResponse::ChatUser(user),
-              None       => ServerResponse::None,
+            ServerArgs::ChatUser((id,user)) => match id {
+              Some(id) => match self.store.update_user(&id,&user) {
+                Ok(user) => ServerResponse::ChatUser(user),
+                Err(err) => ServerResponse::ChatError(err),
+              },
+              _ => ServerResponse::Error("Request ID required for update_user requests to server.".to_string()),
             }
             _ => ServerResponse::Error("Invalid arguments.".to_string()),
           };

@@ -1,4 +1,5 @@
 use serde::{Deserialize,Serialize};
+use serde_json::Value;
 use std::{
   collections::HashMap,
 };
@@ -12,7 +13,9 @@ use super::*;
 pub struct ApronUser {
   pub user_id: ApronId,
   pub scheme:  String,
+  #[serde(skip_serializing_if = "Option::is_none")]
   pub name:    Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   pub avatar:  Option<String>,
 }
 
@@ -24,6 +27,10 @@ impl ApronUser {
       name:    None,
       avatar:  None,
     }
+  }
+
+  pub fn to_result(&self, req_id: &ApronId) -> ApronResult<Value> {
+    ApronResult::new(&req_id,&serde_json::json!({ "you": self }))
   }
 }
 
@@ -50,14 +57,14 @@ impl ApronUsers {
     } else { None }
   }
 
-  pub fn update_user(&mut self, user: &ApronUser) -> Option<ApronUser> {
+  pub fn update_user(&mut self, req_id: &ApronId, user: &ApronUser) -> Result<ApronUser,ApronError> {
     match self.users.get_mut(&user.user_id) {
       Some(existing) => {
         if user.name.is_some()   { existing.name = user.name.clone(); }
         if user.avatar.is_some() { existing.avatar = user.avatar.clone(); }
-        Some(existing.clone())
+        Ok(existing.clone())
       },
-      None => None,
+      None => Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"User not found".to_string())),
     }
   }
 

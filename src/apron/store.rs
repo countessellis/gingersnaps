@@ -1,3 +1,4 @@
+use serde_json::Value;
 use std::{
   collections::HashMap,
   fs,
@@ -63,6 +64,23 @@ impl ApronStore {
     ApronFrame::Server { apron: APRON_VERSION, auth: APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(), ping: 30 }
   }
 
+  pub fn auth(&mut self, req_id: &ApronId, request: &ApronFrame) -> Result<ApronUser,ApronError> {
+    match request {
+      ApronFrame::Auth { scheme, .. } => {
+        match scheme.as_str() {
+          "guest" => {
+             match self.guests.new_guest() {
+               Some(guest) => Ok(guest),
+               None        => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"New guest somehow already exists".to_string())),
+             }
+          },
+          _ => Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Unsupported auth scheme".to_string())),
+        }
+      },
+      _ => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Something went wrong".to_string())),
+    }
+  }
+
   pub fn new_user(&mut self,scheme: &str) -> Result<ApronUser,String> {
     match scheme {
       "guest" => {
@@ -75,10 +93,10 @@ impl ApronStore {
     }
   }
 
-  pub fn update_user(&mut self, user: &ApronUser) -> Option<ApronUser> {
+  pub fn update_user(&mut self, req_id: &ApronId, user: &ApronUser) -> Result<ApronUser,ApronError> {
     match user.scheme.as_str() {
-      "guest" => self.guests.update_guest(&user),
-      _       => self.users.update_user(&user),
+      "guest" => self.guests.update_guest(req_id,user),
+      _       => self.users.update_user(req_id,user),
     }
   }
 
@@ -97,36 +115,37 @@ impl ApronStore {
     id
   }
 
-  pub fn append_to_room(&mut self, message: &ApronFrame) -> Option<ApronFrame> {
+  pub fn append_to_room(&mut self, req_id: &ApronId, message: &ApronFrame) -> Result<ApronResult<Value>,ApronError> {
     match message {
       ApronFrame::Message { log_id: _, from, message_id, room_id, reply_to, body, } => {
         if message_id.is_some() {
-          log::warn!("Message editing not supported.");
-          return None;
-        }
-        let id: ApronId = ApronId::from_now();
-        let room_id: ApronId = match room_id {
-          Some(room_id) => if self.rooms.contains_key(room_id) { room_id.clone() } else { return None },
-          None => self.default_room.clone(),
-        };
-        let (_,room_history) = self.rooms.get_mut(&room_id)?;
-        let message: ApronFrame = ApronFrame::Message {
-          log_id:     Some(id.clone()),
-          from:       from.clone(),
-          message_id: Some(id.clone()),
-          room_id:    Some(room_id.clone()),
-          reply_to:   reply_to.clone(),
-          body:       body.clone(),
-        };
-        room_history.push(message.clone());
-        if let Err(err) = self.cache_msg(&message) {
-          log::error!("Failed to cache message: {}", err);
+          return Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()));
+        } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
+          return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()));
         } else {
-          log::debug!("Message cached successfully.");
+          let id: ApronId = ApronId::from_now();
+          let room_id = room_id.clone().unwrap_or_else(|| self.default_room.clone());
+          let message: ApronFrame = ApronFrame::Message {
+            log_id:     Some(id.clone()),
+            from:       from.clone(),
+            message_id: Some(id.clone()),
+            room_id:    Some(room_id.clone()),
+            reply_to:   reply_to.clone(),
+            body:       body.clone(),
+          };
+          match self.rooms.get_mut(&room_id) {
+            Some((_,room_history)) => room_history.push(message.clone()),
+            None                 => return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Room not found".to_string())),
+          }
+          if let Err(err) = self.cache_msg(&message) {
+            log::warn!("Failed to cache message: {}", err);
+          } else {
+            log::debug!("Message cached successfully.");
+          }
+          Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": id })))
         }
-        Some(message.clone())
       },
-      _ => None,
+      _ => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Something went wrong".to_string())),
     }
   }
 

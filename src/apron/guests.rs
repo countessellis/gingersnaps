@@ -40,8 +40,8 @@ impl ApronGuests {
     } else { None }
   }
 
-  pub fn update_guest(&mut self, user: &ApronUser) -> Option<ApronUser> {
-    self.users.update_user(user)
+  pub fn update_guest(&mut self, req_id: &ApronId, user: &ApronUser) -> Result<ApronUser,ApronError> {
+    self.users.update_user(req_id,user)
   }
 
   pub fn get_guest(&self, user_id: &str) -> Option<&ApronUser> {

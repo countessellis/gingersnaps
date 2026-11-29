@@ -2,9 +2,10 @@ use serde::{Deserialize,Serialize};
 use std::{
   fmt,
 };
+use tiny_http::ReadWrite;
+use tungstenite::{Message,WebSocket};
 
 use super::*;
-
 
 
 ///////////// ApronFrame
@@ -18,19 +19,24 @@ pub enum ApronFrame {
   AuthResult {
     you:       ApronUser,
   },
-  BareMessage {
-    message_id: ApronId,
-  },
   Me {
+    #[serde(skip_serializing_if = "Option::is_none")]
     name:      Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     avatar:    Option<String>,
   },
   Message {
+    #[serde(skip_serializing_if = "Option::is_none")]
     log_id:     Option<ApronId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     from:       Option<ApronUser>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     message_id: Option<ApronId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     room_id:    Option<ApronId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     reply_to:   Option<BareMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     body:       Option<ApronBody>,
   },
   Ping {},
@@ -56,7 +62,6 @@ impl fmt::Display for ApronFrame {
       Self::Auth        { .. } => write!(f,"auth"),
       Self::AuthResult  { .. } => write!(f,"auth result"),
       Self::Me          { .. } => write!(f,"me"),
-      Self::BareMessage { .. } => write!(f,"bare message"),
       Self::Message     { .. } => write!(f,"message"),
       Self::Ping        { .. } => write!(f,"ping"),
       Self::Pong        { .. } => write!(f,"pong"),
@@ -65,6 +70,17 @@ impl fmt::Display for ApronFrame {
       Self::Status      { .. } => write!(f,"status"),
       Self::Unknown     { .. } => write!(f,"unknown"),
     }
+  }
+}
+
+impl ApronFrame {
+  pub(crate) fn notify(&self, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>) -> Result<(),tungstenite::Error> {
+    let json = serde_json::to_string(self).unwrap_or_else(|e| {
+      log::error!("Failed to serialize Apron Notification: {}", e);
+      r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
+    });
+    log::debug!("Sending Error: {}",json);
+    ws.send(Message::Text(json.into()))
   }
 }
 
@@ -90,35 +106,9 @@ impl WireFrame {
   }
 }
 
-///////////// ReplyFrame
-
-#[derive(Serialize)]
-pub struct ReplyFrame<'a,T: serde::Serialize> {
-  pub id: &'a str,
-  pub result: T,
-}
-
 ///////////// BareMessage
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct BareMessage {
   pub message_id: ApronId,
-}
-
-impl BareMessage {
-  pub fn from_frame(frame: &ApronFrame) -> Option<BareMessage> {
-    match frame {
-      ApronFrame::Message { message_id, .. } => match message_id {
-        Some(message_id) => Some(BareMessage { message_id: message_id.clone() }),
-        None => None,
-      },
-      _ => None,
-    }
-  }
-
-  pub fn to_frame(&self) -> ApronFrame {
-    ApronFrame::BareMessage {
-      message_id: self.message_id.clone(),
-    }
-  }
 }
