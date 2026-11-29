@@ -2,7 +2,7 @@
 
 ## TODO for 0.1.X (aka initial build out)
 
-* Build it.
+* Build broadcasting of messages to connected users.
 
 ## TODO for 1.0.X (aka after MVP, additions)
 

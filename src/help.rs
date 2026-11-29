@@ -17,13 +17,23 @@ pub(crate) struct Help {
 impl fmt::Display for Help {
   fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
     let details: Vec<String> = vec![
-      format!("  --mode <MODE>                        Mode to run in (default: {}, choices: {})",DEFAULT_MODE,MODE_LIST.join(", ")),
+      format!("  --mode <MODE>                            Mode to run in (default: {}, choices: {})",DEFAULT_MODE,MODE_LIST.join(", ")),
       format!(""),
-      format!("  --cache_dir <DIR>                    Cache directory (default: {})",DEFAULT_CACHE_DIR),
-      format!("  --listen_addr <ADDR>                 IP address and port to listen on (default: {})",DEFAULT_LISTEN_ADDR),
+      format!(" Server Settings"),
       format!(""),
-      format!("  --help | -h                          Display this help message"),
-      format!("  --version | -V                       Display version"),
+      format!("  --cache_dir <DIR>                        Cache directory (default: {})",DEFAULT_CACHE_DIR),
+      format!("  --listen_addr <ADDR>                     IP address and port to listen on (default: {})",DEFAULT_LISTEN_ADDR),
+      format!(""),
+      format!("Apron Setting"),
+      format!(""),
+      format!("  --default_room <ID>                      Default room's ID, as a string (default: {})",DEFAULT_APRON_ROOM),
+      format!("  --default_room_title <TITLE>             Default room's title, as a string (default: {})",DEFAULT_APRON_ROOM_TITLE),
+      format!("  --default_room_description <DESCRIPTION> Default room's description, as a string (default: {})",DEFAULT_APRON_ROOM_DESCRIPTION),
+      format!(""),
+      format!(" General Application Settings"),
+      format!(""),
+      format!("  --help | -h                              Display this help message"),
+      format!("  --version | -V                           Display version"),
     ];
     let fields: Fields = Fields::new(&HashMap::from([
       ("RUNAS",self.config.get("ranas")),

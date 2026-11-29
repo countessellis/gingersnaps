@@ -21,13 +21,23 @@ Usage: gingersnaps [(OPTIONS)]
 
 Options:
 
-  --mode <MODE>                        Mode to run in (default: server, choices: server, help)
+  --mode <MODE>                            Mode to run in (default: server, choices: server, help)
 
-  --cache_dir <DIR>                    Cache directory (default: cache)
-  --listen_addr <ADDR>                 IP address and port to listen on (default: 0.0.0.0:17187)
+ Server Settings
 
-  --help | -h                          Display this help message
-  --version | -V                       Display version
+  --cache_dir <DIR>                        Cache directory (default: cache)
+  --listen_addr <ADDR>                     IP address and port to listen on (default: 0.0.0.0:17187)
+
+Apron Setting
+
+  --default_room <ID>                      Default room's ID, as a string (default: default)
+  --default_room_title <TITLE>             Default room's title, as a string (default: Den)
+  --default_room_description <DESCRIPTION> Default room's description, as a string (default: Where the pack gathers.)
+
+ General Application Settings
+
+  --help | -h                              Display this help message
+  --version | -V                           Display version
 ```
 
 ---
