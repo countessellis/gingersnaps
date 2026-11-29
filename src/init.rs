@@ -16,9 +16,9 @@ pub fn run() {
   let mode: Mode = Mode::mode();
   match mode {
     Mode::Server => {
+      println!("{}",splash());
+      println!("{}",version());
       match Server::new(&config) {
-        println!("{}",splash());
-        println!("{}",version());
         Ok(mut server) => {
           server.listen();
         },
