@@ -74,7 +74,10 @@ impl Server {
             continue;
           };
           let id = wire.id.clone();
-          match wire.into_frame() {
+          let mut frame = wire.into_frame();
+          if let ApronFrame::Message { ref mut from, .. } = frame { *from = you.clone(); }
+          log::debug!("Received Frame: {:?}",frame);
+          match frame {
             ApronFrame::Auth { scheme, .. } => {
               if let Some(id) = id {
                 let (tx,rx) = unbounded::<ServerResponse>();
@@ -124,6 +127,37 @@ impl Server {
               }
 
             },
+            ApronFrame::Message { ref message_id, ref body, .. } => {
+              if let Some(id) = id {
+                if message_id.is_some() {
+                  if Self::send_error(ws,&id,-32601,"Message editing unsupported").is_err() { break; }
+                } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
+                  if Self::send_error(ws,&id,-32602,"Body or embeds required").is_err() { break; }
+                } else {
+                  let (tx,rx) = unbounded::<ServerResponse>();
+                  let message = ServerRequest {
+                    command: "message".to_string(),
+                    args: ServerArgs::ChatFrame(frame),
+                    sender: tx,
+                  };
+                  if server.send(message).is_err() { return; }
+                  match rx.recv() {
+                    Ok(ServerResponse::ChatFrame(reply_frame)) => {
+                      match reply_frame {
+                        ApronFrame::Message { message_id: Some(message_id), .. } => {
+                          let result = serde_json::json!({ "message_id": message_id });
+                          if Self::send_result(ws,&id,&result).is_err() { break; }
+                        },
+                        _ => if Self::send_error(ws,&id,-32603,"Failed to store message").is_err() { break; }
+                      }
+                    },
+                    _ => {
+                      if Self::send_error(ws,&id,-32603,"Failed to store message").is_err() { break; }
+                    },
+                  }
+                }
+              }
+            }, 
             ApronFrame::Ping {} => {
               if Self::send_notification(ws,&ApronFrame::Pong).is_err() { break; }
             },

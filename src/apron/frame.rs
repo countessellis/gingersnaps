@@ -5,6 +5,8 @@ use std::{
 
 use super::*;
 
+
+
 ///////////// ApronFrame
 
 #[derive(Serialize,Deserialize,Clone,Debug)]
@@ -16,15 +18,20 @@ pub enum ApronFrame {
   AuthResult {
     you:       ApronUser,
   },
+  BareMessage {
+    message_id: ApronId,
+  },
   Me {
     name:      Option<String>,
     avatar:    Option<String>,
   },
   Message {
-    id:        ApronId,
-    body:      String,
-    author:    String,
-    timestamp: u64,
+    log_id:     Option<ApronId>,
+    from:       Option<ApronUser>,
+    message_id: Option<ApronId>,
+    room_id:    Option<ApronId>,
+    reply_to:   Option<BareMessage>,
+    body:       Option<ApronBody>,
   },
   Ping {},
   Pong,
@@ -46,25 +53,17 @@ pub enum ApronFrame {
 impl fmt::Display for ApronFrame {
   fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
     match self {
-      Self::Auth       { .. } => write!(f,"auth"),
-      Self::AuthResult { .. } => write!(f,"auth result"),
-      Self::Me         { .. } => write!(f,"me"),
-      Self::Message    { .. } => write!(f,"message"),
-      Self::Ping       { .. } => write!(f,"ping"),
-      Self::Pong       { .. } => write!(f,"pong"),
-      Self::Send       { .. } => write!(f,"send"),
-      Self::Server     { .. } => write!(f,"server"),
-      Self::Status     { .. } => write!(f,"status"),
-      Self::Unknown    { .. } => write!(f,"unknown"),
-    }
-  }
-}
-
-impl ApronFrame {
-  pub fn id(&self) -> &str {
-    match self {
-      Self::Message { id, .. } => id,
-      _                        => "",
+      Self::Auth        { .. } => write!(f,"auth"),
+      Self::AuthResult  { .. } => write!(f,"auth result"),
+      Self::Me          { .. } => write!(f,"me"),
+      Self::BareMessage { .. } => write!(f,"bare message"),
+      Self::Message     { .. } => write!(f,"message"),
+      Self::Ping        { .. } => write!(f,"ping"),
+      Self::Pong        { .. } => write!(f,"pong"),
+      Self::Send        { .. } => write!(f,"send"),
+      Self::Server      { .. } => write!(f,"server"),
+      Self::Status      { .. } => write!(f,"status"),
+      Self::Unknown     { .. } => write!(f,"unknown"),
     }
   }
 }
@@ -99,3 +98,27 @@ pub struct ReplyFrame<'a,T: serde::Serialize> {
   pub result: T,
 }
 
+///////////// BareMessage
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct BareMessage {
+  pub message_id: ApronId,
+}
+
+impl BareMessage {
+  pub fn from_frame(frame: &ApronFrame) -> Option<BareMessage> {
+    match frame {
+      ApronFrame::Message { message_id, .. } => match message_id {
+        Some(message_id) => Some(BareMessage { message_id: message_id.clone() }),
+        None => None,
+      },
+      _ => None,
+    }
+  }
+
+  pub fn to_frame(&self) -> ApronFrame {
+    ApronFrame::BareMessage {
+      message_id: self.message_id.clone(),
+    }
+  }
+}

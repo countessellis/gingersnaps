@@ -1,13 +1,19 @@
+pub mod body;
+pub mod embed;
 pub mod frame;
 pub mod id;
 pub mod guests;
+pub mod opengraph;
 pub mod room;
 pub mod store;
 pub mod user;
 
+pub use body::{ApronBody};
+pub use embed::{ApronEmbed};
 pub use frame::{ApronFrame,ReplyFrame,WireFrame};
 pub use id::ApronId;
 pub use guests::ApronGuests;
+pub use opengraph::{ApronOpenGraph,ApronOgMedia};
 pub use room::ApronRoom;
 pub use store::ApronStore;
 pub use user::{ApronUser,ApronUsers};

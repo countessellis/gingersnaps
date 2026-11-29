@@ -1,7 +1,5 @@
 use serde::{Deserialize,Serialize};
 
-use crate::defaults::*;
-
 use super::*;
 
 ///////////// ApronRoom
@@ -14,12 +12,12 @@ pub struct ApronRoom {
   pub description: Option<String>,
 }
 
-impl Default for ApronRoom {
-  fn default() -> Self {
-    ApronRoom {
-      room_id: "default".into(),
-      title:   Some(DEFAULT_APRON_ROOM_TITLE.to_string()),
-      description: Some(DEFAULT_APRON_ROOM_DESCRIPTION.to_string()),
+impl ApronRoom {
+  pub fn new(id: &ApronId, title: Option<String>, description: Option<String>) -> Self {
+    Self {
+      room_id:     id.clone(),
+      title:       title.clone(),
+      description: description.clone(),
     }
   }
 }

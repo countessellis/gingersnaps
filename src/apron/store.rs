@@ -3,8 +3,9 @@ use std::{
   fs,
   fs::File,
   io::{BufWriter,Write},
-  time::{SystemTime,UNIX_EPOCH},
 };
+
+use crate::collections::Config;
 
 use crate::defaults::*;
 use super::*;
@@ -12,27 +13,49 @@ use super::*;
 ///////////// ApronStore
 
 pub struct ApronStore {
-  pub path:       String,
-  pub users:      ApronUsers,
-  pub guests:     ApronGuests,
-  pub rooms:      HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)>,
+  pub path:         String,
+  pub users:        ApronUsers,
+  pub guests:       ApronGuests,
+  pub default_room: ApronId,
+  pub rooms:        HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)>,
 }
 
 impl ApronStore {
-  pub fn new(path: &String) -> Self {
+  pub fn new(config: &Config) -> Option<Self> {
     log::info!("Initializing Apron Store...");
-    match fs::create_dir_all(&path) {
-      Ok(()) => log::info!("Created cache directory {} if absent.",path),
-      Err(_) => log::error!("Failed to create cache directory {}.",path),
-    }
-    let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)> = HashMap::new();
-    let default_room: ApronRoom = Default::default();
-    rooms.insert(default_room.room_id.clone(),(default_room,Vec::new()));
-    Self {
-      path:       path.clone(),
-      users:      Default::default(),
-      guests:     Default::default(),
-      rooms:      rooms,
+    let cache_dir: String = config.get("cache_dir");
+    if !cache_dir.is_empty() {
+      match fs::create_dir_all(&cache_dir) {
+        Ok(()) => log::info!("Created cache directory {} if absent.",cache_dir),
+        Err(_) => {
+          log::error!("Failed to create cache directory {}.",cache_dir);
+          return None;
+        },
+      }
+      let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)> = HashMap::new();
+      let room_id:          String = config.get("default_room");
+      let room_title:       String = config.get("default_room_title");
+      let room_description: String = config.get("default_room_description");
+      if room_id.is_empty() {
+        log::error!("Default room id not found.");
+        return None;
+      }
+      let default_room: ApronRoom = ApronRoom {
+        room_id:     ApronId::new(room_id),
+        title:       if !room_title.is_empty()       { Some(room_title)       } else { None },
+        description: if !room_description.is_empty() { Some(room_description) } else { None },
+      };
+      rooms.insert(default_room.room_id.clone(),(default_room.clone(),Vec::new()));
+      Some(Self {
+        path:         cache_dir.clone(),
+        users:        Default::default(),
+        guests:       Default::default(),
+        default_room: default_room.room_id.clone(),
+        rooms:        rooms,
+      })
+    } else {
+      log::error!("Cache directory not defined in config, Apron Store cannot be initialized.");
+      None
     }
   }
 
@@ -59,52 +82,48 @@ impl ApronStore {
     }
   }
 
-  pub fn get_room(&self, room_id: &ApronId) -> (ApronRoom,Vec<ApronFrame>) {
-    let mut default_room: ApronRoom = Default::default();
-    default_room.room_id = room_id.clone();
-    let default_history: Vec<ApronFrame> = Vec::new();
-    self.rooms.get(&default_room.room_id).unwrap_or(&(default_room,default_history)).clone()
+  pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronFrame>)> {
+    self.rooms.get(room_id).cloned()
   }
 
   pub fn create_room(&mut self, title: Option<String>, description: Option<String>) -> ApronId {
     let id: ApronId = ApronId::from_now();
-    let mut room: ApronRoom = Default::default();
-    room.room_id     = id.clone();
-    room.title       = title.clone();
-    room.description = description.clone();
+    let room: ApronRoom = ApronRoom {
+      room_id:     id.clone(),
+      title:       title.clone(),
+      description: description.clone(),
+    };
     self.rooms.insert(id.clone(),(room,Vec::new()));
     id
   }
 
-  pub fn append_to_room(&mut self, room_id: &ApronId, message: &ApronFrame) -> Option<ApronFrame> {
-    let (_,room_history) = self.rooms.entry(room_id.clone()).or_default();
+  pub fn append_to_room(&mut self, message: &ApronFrame) -> Option<ApronFrame> {
     match message {
-      ApronFrame::Send { body } => {
-        let id = format!("{}-{}",room_id,room_history.len());
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let frame: ApronFrame = ApronFrame::Message {
-          id: ApronId::new(id),
-          body: body.clone(),
-          author: "AuthenticatedUser".to_string(),
-          timestamp: now,
+      ApronFrame::Message { log_id: _, from, message_id, room_id, reply_to, body, } => {
+        if message_id.is_some() {
+          log::warn!("Message editing not supported.");
+          return None;
+        }
+        let id: ApronId = ApronId::from_now();
+        let room_id: ApronId = match room_id {
+          Some(room_id) => if self.rooms.contains_key(room_id) { room_id.clone() } else { return None },
+          None => self.default_room.clone(),
         };
-        room_history.push(frame.clone());
-        match self.cache_msg(&frame) {
-          Ok(())   => log::debug!("Message cached successfully."),
-          Err(err) => log::error!("Failed to cache message: {}", err),
+        let (_,room_history) = self.rooms.get_mut(&room_id)?;
+        let message: ApronFrame = ApronFrame::Message {
+          log_id:     Some(id.clone()),
+          from:       from.clone(),
+          message_id: Some(id.clone()),
+          room_id:    Some(room_id.clone()),
+          reply_to:   reply_to.clone(),
+          body:       body.clone(),
         };
-        Some(frame)
-      },
-      ApronFrame::Message { id, .. } => {
-        let index: usize = match room_history.binary_search_by(|frame| frame.id().cmp(id)) {
-          Ok(index) => index,
-          Err(index) => index,
-        };
-        room_history.insert(index,message.clone());
-        match self.cache_msg(&message) {
-          Ok(())   => log::debug!("Message cached successfully."),
-          Err(err) => log::error!("Failed to cache message: {}", err),
-        };
+        room_history.push(message.clone());
+        if let Err(err) = self.cache_msg(&message) {
+          log::error!("Failed to cache message: {}", err);
+        } else {
+          log::debug!("Message cached successfully.");
+        }
         Some(message.clone())
       },
       _ => None,
@@ -113,7 +132,7 @@ impl ApronStore {
 
   pub fn cache_msg(&self, frame: &ApronFrame) -> Result<(),String> {
     match frame {
-      ApronFrame::Message { id, .. } => {
+      ApronFrame::Message { message_id: Some(id), .. } => {
         match File::create(format!("{}/{}.msg",self.path,id)) {
           Ok(file) => {
             let mut writer = BufWriter::new(file);

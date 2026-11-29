@@ -14,6 +14,9 @@ pub(crate) fn init() -> Config {
       ("ranas".to_string(),util::bin_name()),
       ("cache_dir".to_string(),DEFAULT_CACHE_DIR.to_string()),
       ("listen_addr".to_string(),DEFAULT_LISTEN_ADDR.to_string()),
+      ("default_room".to_string(),DEFAULT_APRON_ROOM.to_string()),
+      ("default_room_title".to_string(),DEFAULT_APRON_ROOM_TITLE.to_string()),
+      ("default_room_description".to_string(),DEFAULT_APRON_ROOM_DESCRIPTION.to_string()),
     ]),
     file: Some((DEFAULT_CONFIG_DIR.to_string(),DEFAULT_CONFIG_FILE.to_string())),
     ignore: vec![

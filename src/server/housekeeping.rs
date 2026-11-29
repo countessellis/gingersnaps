@@ -18,6 +18,18 @@ impl Server {
             log::error!("Server handler disconnected.");
           }
         },
+        "message" => {
+          let response: ServerResponse = match request.args {
+            ServerArgs::ChatFrame(frame) => match self.store.append_to_room(&frame) {
+              Some(reply) => ServerResponse::ChatFrame(reply),
+              None        => ServerResponse::None,
+            }
+            _ => ServerResponse::Error("Invalid arguments.".to_string()),
+          };
+          if request.sender.send(response).is_err() {
+            log::error!("Server handler disconnected.");
+          }
+        },
         "new_user" => {
           let response: ServerResponse = match request.args {
             ServerArgs::Text(scheme) => match self.store.new_user(&scheme) {
@@ -56,7 +68,10 @@ impl Server {
         "get_room" => {
           let response: ServerResponse = match request.args {
             ServerArgs::ChatId(room) => {
-              ServerResponse::ChatRoom(self.store.get_room(&room))
+              match self.store.get_room(&room) {
+                Some(room) => ServerResponse::ChatRoom(room),
+                None       => ServerResponse::None,
+              }
             },
             _ => ServerResponse::Error("Invalid arguments.".to_string()),
           };

@@ -1,6 +1,5 @@
 use crossbeam_channel::unbounded;
 use std::{
-  fs,
   thread,
   time::Duration,
 };
@@ -22,19 +21,13 @@ pub(crate) struct Server {
 impl Server {
   pub(crate) fn new(config: &Config) -> Result<Server,String> {
     log::info!("Initializing Chat Engine...");
-    let cache_dir: String = config.get("cache_dir");
-    if !cache_dir.is_empty() {
-      match fs::create_dir_all(&cache_dir) {
-        Ok(()) => log::info!("Created chat cache directory {} if absent.",cache_dir),
-        Err(_) => return Err(format!("Failed to create chat cache directory {}.",cache_dir)),
-      }
-      Ok(Self {
-        config: config.clone(),
-        store:  ApronStore::new(&cache_dir),
-      })
-    } else {
-      Err(format!("Cache directory not defined in config, exiting."))
-    }
+    Ok(Self {
+      config: config.clone(),
+      store:  match ApronStore::new(&config) {
+        Some(store) => store,
+        None => return Err(format!("Failed to initialize store.")),
+      },
+    })
   }
 
   pub(crate) fn listen(&mut self) {
