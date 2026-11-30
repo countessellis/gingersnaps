@@ -36,6 +36,7 @@ pub enum ServerResponse {
   ChatFrame(ApronFrame),
   ChatHistory(Vec<ApronFrame>),
   ChatId(ApronId),
+  ChatLogs(Vec<ApronLog>),
   ChatRoom((ApronRoom,Vec<ApronFrame>)),
   ChatResult(ApronResult<Value>),
   ChatUser(ApronUser),

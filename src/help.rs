@@ -26,7 +26,6 @@ impl fmt::Display for Help {
       format!(""),
       format!("Apron Setting"),
       format!(""),
-      format!("  --default_room <ID>                      Default room's ID, as a string (default: {})",DEFAULT_APRON_ROOM),
       format!("  --default_room_title <TITLE>             Default room's title, as a string (default: {})",DEFAULT_APRON_ROOM_TITLE),
       format!("  --default_room_description <DESCRIPTION> Default room's description, as a string (default: {})",DEFAULT_APRON_ROOM_DESCRIPTION),
       format!(""),

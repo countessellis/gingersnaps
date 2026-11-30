@@ -32,6 +32,13 @@ impl ApronUser {
   pub fn to_result(&self, req_id: &ApronId) -> ApronResult<Value> {
     ApronResult::new(&req_id,&serde_json::json!({ "you": self }))
   }
+
+  pub fn to_log(&self) -> ApronLog {
+    ApronLog {
+      log_id: ApronId::from_now(),
+      payload: ApronLogPayload::User(self.clone()),
+    }
+  }
 }
 
 ///////////// ApronUsers
@@ -50,6 +57,10 @@ impl Default for ApronUsers {
 }
 
 impl ApronUsers {
+  pub fn len(&self) -> usize {
+    self.users.len()
+  }
+
   pub fn add_user(&mut self, user: ApronUser) -> Option<ApronUser> {
     if !self.users.contains_key(&user.user_id) {
       self.users.insert(user.user_id.clone(),user.clone());

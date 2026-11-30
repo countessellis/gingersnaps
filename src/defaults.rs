@@ -41,7 +41,7 @@ pub(crate) const DEFAULT_CACHE_DIR:   &str = "cache";
 // Gingersnaps Defaults:
 pub(crate) const MODE_LIST:           &[&str] = &[ "server","help"];
 pub(crate) const DEFAULT_MODE:        &str    = "server";
-pub(crate) const DEFAULT_WAIT:        u64     = 1;
+pub(crate) const DEFAULT_WAIT:        u64     = 0;
 pub(crate) const DEFAULT_LISTEN_ADDR: &str    = "0.0.0.0:17187";
 
 // Apron Defaults:
@@ -50,6 +50,7 @@ pub(crate) const APRON_SUPPORTED_AUTH:           &[&str] = &["guest"];
 pub(crate) const DEFAULT_APRON_ROOM:             &str    = "default";
 pub(crate) const DEFAULT_APRON_ROOM_TITLE:       &str    = "Den";
 pub(crate) const DEFAULT_APRON_ROOM_DESCRIPTION: &str    = "Where the pack gathers.";
+pub(crate) const DEFAULT_APRON_LOG_DIR:          &str    = "apron_log";
 
 // Includes:
 pub(crate) const SPLASH_COLOUR:          u8    = 88;

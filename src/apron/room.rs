@@ -1,4 +1,7 @@
 use serde::{Deserialize,Serialize};
+use std::{
+  collections::HashMap,
+};
 
 use super::*;
 
@@ -20,4 +23,18 @@ impl ApronRoom {
       description: description.clone(),
     }
   }
+
+  pub fn to_log(&self) -> ApronLog {
+    ApronLog {
+      log_id: ApronId::from_now(),
+      payload: ApronLogPayload::Room(self.clone()),
+    }
+  }
+}
+
+///////////// ApronRooms
+#[derive(Clone,Debug)]
+pub struct ApronRooms {
+  pub default_room: ApronId,
+  pub rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)>,
 }

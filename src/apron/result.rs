@@ -26,7 +26,7 @@ impl<T: serde::Serialize + Clone> ApronResult<T> {
       log::error!("Failed to serialize Apron Result: {}", e);
       r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
     });
-    log::debug!("Sending Error: {}",json);
+    log::debug!("Sending Result: {}",json);
     ws.send(Message::Text(json.into()))
   }
 }

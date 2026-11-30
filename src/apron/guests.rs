@@ -40,6 +40,10 @@ impl ApronGuests {
     } else { None }
   }
 
+  pub fn len(&self) -> usize {
+    self.users.len()
+  }
+
   pub fn update_guest(&mut self, req_id: &ApronId, user: &ApronUser) -> Result<ApronUser,ApronError> {
     self.users.update_user(req_id,user)
   }

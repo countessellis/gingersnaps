@@ -38,6 +38,8 @@ pub enum ApronFrame {
     reply_to:   Option<BareMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     body:       Option<ApronBody>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format:     Option<String>,
   },
   Ping {},
   Pong,
@@ -74,13 +76,26 @@ impl fmt::Display for ApronFrame {
 }
 
 impl ApronFrame {
-  pub(crate) fn notify(&self, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>) -> Result<(),tungstenite::Error> {
+  pub fn notify(&self, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>) -> Result<(),tungstenite::Error> {
     let json = serde_json::to_string(self).unwrap_or_else(|e| {
       log::error!("Failed to serialize Apron Notification: {}", e);
       r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
     });
-    log::debug!("Sending Error: {}",json);
+    log::debug!("Sending Notification: {}",json);
     ws.send(Message::Text(json.into()))
+  }
+
+  pub fn to_log(&mut self) -> ApronLog {
+    ApronLog {
+      log_id: match self {
+        ApronFrame::Message { message_id, log_id, .. } => {
+          let message_id = message_id.get_or_insert_with(ApronId::from_now).clone();
+          log_id.get_or_insert_with(|| message_id.clone()).clone()
+        }
+        _ => ApronId::from_now(),
+      },
+      payload: ApronLogPayload::Frame(self.clone()),
+    }
   }
 }
 

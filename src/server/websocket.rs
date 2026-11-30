@@ -1,4 +1,10 @@
+use chrono::Utc;
 use crossbeam_channel::{unbounded,Sender};
+use std::{
+  any::Any,
+  net::TcpStream,
+  time::Duration,
+};
 use tiny_http::ReadWrite;
 use tungstenite::{
   Error,
@@ -14,10 +20,11 @@ use crate::protocol::*;
 ///////////// Server
 
 impl Server {
-  pub(crate) fn websocket(ws: &mut WebSocket<Box<dyn ReadWrite + Send>>, path: &String, server: &Sender<ServerRequest>) {
+  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>, path: &String, server: &Sender<ServerRequest>) {
     println!("WebSocket connected on path: {}", path);
-    let (tx,rx) = unbounded::<ServerResponse>();
     let mut you: Option<ApronUser> = None;
+    let mut last: u64 = Utc::now().timestamp_millis() as u64;
+    let (tx,rx) = unbounded::<ServerResponse>();
     let server_info = ServerRequest {
       command: "server_info".to_string(),
       args: ServerArgs::None,
@@ -29,7 +36,33 @@ impl Server {
       log::debug!("Received server frame from main thread: {:?}",server_frame);
       if server_frame.notify(ws).is_err() { return; }
     }
+    if let Some(tcp) = (ws.get_mut() as &mut dyn Any).downcast_mut::<TcpStream>() {
+      let _ = tcp.set_read_timeout(Some(Duration::from_millis(50)));
+    }
     loop {
+      log::debug!("Polling for new messages.");
+      let (tx,rx) = unbounded::<ServerResponse>();
+      let poll = ServerRequest {
+        command: "poll".to_string(),
+        args: ServerArgs::Text(last.to_string()),
+        sender: tx,
+      };
+      if server.send(poll).is_err() { break; }
+      match rx.recv() {
+        Ok(ServerResponse::ChatLogs(logs)) => {
+          log::debug!("Polling received {} log entries for connection {}.",logs.len(),ws_id);
+          for entry in logs {
+            match entry.payload {
+              ApronLogPayload::Frame(frame) => {
+                if let Ok(id) = entry.log_id.parse::<u64>() && last < id { last = id }
+                if frame.notify(ws).is_err() { break; }
+              },
+              _ => {},
+            }
+          }
+        },
+        _ => log::error!("Failed to poll for new logs."),
+      }
       match ws.read() {
         Ok(Message::Text(json)) => {
           log::debug!("Received: {}",json);
@@ -50,7 +83,7 @@ impl Server {
                   args: ServerArgs::ChatFrame((Some(id.clone()),frame)),
                   sender: tx,
                 };
-                if server.send(auth).is_err() { return; }
+                if server.send(auth).is_err() { break; }
                 match rx.recv() {
                   Ok(ServerResponse::ChatUser(user)) => {
                     you = Some(user.clone());
@@ -72,7 +105,7 @@ impl Server {
                     args: ServerArgs::ChatUser((Some(id.clone()),user)),
                     sender: tx,
                   };
-                  if server.send(update_user).is_err() { return; }
+                  if server.send(update_user).is_err() { break; }
                   match rx.recv() {
                     Ok(ServerResponse::ChatUser(user)) => {
                       you = Some(user.clone());
@@ -101,7 +134,7 @@ impl Server {
                     args: ServerArgs::ChatFrame((Some(id.clone()),frame)),
                     sender: tx,
                   };
-                  if server.send(message).is_err() { return; }
+                  if server.send(message).is_err() { break; }
                   match rx.recv() {
                     Ok(ServerResponse::ChatResult(reply)) => if reply.send(ws).is_err() { break; },
                     Ok(ServerResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
@@ -125,11 +158,11 @@ impl Server {
           }
         },
         Ok(Message::Close(_)) | Err(Error::ConnectionClosed) => {
-          println!("WebSocket disconnected on path: {}", path);
+          println!("WebSocket {} disconnected on path: {}",ws_id,path);
           break;
         },
         Err(error) => {
-          log::warn!("WebSocket read error: {}", error);
+          log::warn!("WebSocket {} read error: {}",ws_id,error);
           break;
         }
         _ => {},

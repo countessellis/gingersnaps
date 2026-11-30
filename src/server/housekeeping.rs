@@ -81,10 +81,8 @@ impl Server {
         },
         "create_room" => {
           let response: ServerResponse = match request.args {
-            ServerArgs::None => {
-              ServerResponse::ChatId(self.store.create_room(None,None))
-            },
-            _ => ServerResponse::Error("Invalid arguments.".to_string()),
+            ServerArgs::None => ServerResponse::ChatId(self.store.create_room(None,None)),
+            _                => ServerResponse::Error("Invalid arguments.".to_string()),
           };
           if request.sender.send(response).is_err() {
             log::error!("Server handler disconnected.");
@@ -99,6 +97,15 @@ impl Server {
               }
             },
             _ => ServerResponse::Error("Invalid arguments.".to_string()),
+          };
+          if request.sender.send(response).is_err() {
+            log::error!("Server handler disconnected.");
+          }
+        },
+        "poll"  => {
+          let response: ServerResponse = match request.args {
+            ServerArgs::Text(last) => ServerResponse::ChatLogs(self.store.poll(&last)),
+            _                      => ServerResponse::Error("Invalid arguments.".to_string()),
           };
           if request.sender.send(response).is_err() {
             log::error!("Server handler disconnected.");

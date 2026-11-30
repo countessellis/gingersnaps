@@ -19,15 +19,18 @@ use crate::defaults::*;
 
 impl Server {
   pub(crate) fn process(incoming: &Receiver<Request>, server: &Sender<ServerRequest>) {
+    let mut ws_id: u64 = 0;
     for request in incoming.iter() {
       if let Some(remote) = request.remote_addr() {
         log::debug!("Received connection from {}:{}",remote.ip(),remote.port());
         let base_url = Url::parse("http://localhost").unwrap();
         if let Ok(parsed_url) = base_url.join(request.url()) {
           let path = parsed_url.path().to_string();
-          log::info!("Request received for on {}",path);
+          log::info!("Request {} received for on {}",ws_id,path);
+          ws_id += 1;
           thread::spawn({
             let server = server.clone();
+            let ws_id  = ws_id;
             move || {
               let is_ws_upgrade = request.method() == &tiny_http::Method::Get && request.headers().iter().any(|header| header.field.equiv("Upgrade") && header.value.as_str().eq_ignore_ascii_case("websocket"));
               if is_ws_upgrade {
@@ -46,7 +49,7 @@ impl Server {
                     .with_header(Header::from_str(&format!("Server: {}/{}",APP_NAME,VERSION_ID)).unwrap());
                   let stream = request.upgrade("websocket", response);
                   let mut ws = WebSocket::from_raw_socket(stream, Role::Server, None);
-                  Self::websocket(&mut ws,&path,&server);
+                  Self::websocket(ws_id, &mut ws,&path,&server);
                   return;
                 }
               }

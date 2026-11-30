@@ -1,6 +1,5 @@
 use serde_json::Value;
 use std::{
-  collections::HashMap,
   fs,
   fs::File,
   io::{BufWriter,Write},
@@ -17,8 +16,8 @@ pub struct ApronStore {
   pub path:         String,
   pub users:        ApronUsers,
   pub guests:       ApronGuests,
-  pub default_room: ApronId,
-  pub rooms:        HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)>,
+  pub rooms:        ApronRooms,
+  pub logstore:     ApronLogStore,
 }
 
 impl ApronStore {
@@ -33,26 +32,26 @@ impl ApronStore {
           return None;
         },
       }
-      let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)> = HashMap::new();
-      let room_id:          String = config.get("default_room");
-      let room_title:       String = config.get("default_room_title");
-      let room_description: String = config.get("default_room_description");
-      if room_id.is_empty() {
-        log::error!("Default room id not found.");
-        return None;
-      }
-      let default_room: ApronRoom = ApronRoom {
-        room_id:     ApronId::new(room_id),
-        title:       if !room_title.is_empty()       { Some(room_title)       } else { None },
-        description: if !room_description.is_empty() { Some(room_description) } else { None },
+      let mut logstore: ApronLogStore = match ApronLogStore::new(config) {
+        Some(logstore) => logstore,
+        None => {
+          log::error!("Failed to create Log Store, aborting initialization of Apron Store.");
+          return None;
+        },
       };
-      rooms.insert(default_room.room_id.clone(),(default_room.clone(),Vec::new()));
+      let rooms: ApronRooms = match logstore.rooms() {
+        Some(rooms) => rooms,
+        None => {
+          log::error!("Failed to discover rooms, aborting initialization of Apron Store.");
+          return None;
+        },
+      };
       Some(Self {
         path:         cache_dir.clone(),
-        users:        Default::default(),
-        guests:       Default::default(),
-        default_room: default_room.room_id.clone(),
+        users:        logstore.users(),
+        guests:       logstore.guests(),
         rooms:        rooms,
+        logstore:     logstore,
       })
     } else {
       log::error!("Cache directory not defined in config, Apron Store cannot be initialized.");
@@ -64,14 +63,23 @@ impl ApronStore {
     ApronFrame::Server { apron: APRON_VERSION, auth: APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(), ping: 30 }
   }
 
+  pub fn poll(&self, last: &String) -> Vec<ApronLog> {
+    self.logstore.poll(last)
+  }
+
   pub fn auth(&mut self, req_id: &ApronId, request: &ApronFrame) -> Result<ApronUser,ApronError> {
     match request {
       ApronFrame::Auth { scheme, .. } => {
         match scheme.as_str() {
           "guest" => {
              match self.guests.new_guest() {
-               Some(guest) => Ok(guest),
-               None        => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"New guest somehow already exists".to_string())),
+               Some(guest) => {
+                 match self.logstore.store(&guest.to_log()) {
+                   Ok(()) => Ok(guest),
+                   Err(_) => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
+                 }
+               },
+               None => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"New guest somehow already exists".to_string())),
              }
           },
           _ => Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Unsupported auth scheme".to_string())),
@@ -101,7 +109,7 @@ impl ApronStore {
   }
 
   pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronFrame>)> {
-    self.rooms.get(room_id).cloned()
+    self.rooms.rooms.get(room_id).cloned()
   }
 
   pub fn create_room(&mut self, title: Option<String>, description: Option<String>) -> ApronId {
@@ -111,29 +119,34 @@ impl ApronStore {
       title:       title.clone(),
       description: description.clone(),
     };
-    self.rooms.insert(id.clone(),(room,Vec::new()));
+    self.rooms.rooms.insert(id.clone(),(room,Vec::new()));
     id
   }
 
   pub fn append_to_room(&mut self, req_id: &ApronId, message: &ApronFrame) -> Result<ApronResult<Value>,ApronError> {
     match message {
-      ApronFrame::Message { log_id: _, from, message_id, room_id, reply_to, body, } => {
+      ApronFrame::Message { log_id: _, from, message_id, room_id, reply_to, body, format, } => {
         if message_id.is_some() {
           return Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()));
         } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
           return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()));
         } else {
           let id: ApronId = ApronId::from_now();
-          let room_id = room_id.clone().unwrap_or_else(|| self.default_room.clone());
-          let message: ApronFrame = ApronFrame::Message {
+          let room_id = room_id.clone().unwrap_or_else(|| self.rooms.default_room.clone());
+          let mut message: ApronFrame = ApronFrame::Message {
             log_id:     Some(id.clone()),
             from:       from.clone(),
             message_id: Some(id.clone()),
             room_id:    Some(room_id.clone()),
             reply_to:   reply_to.clone(),
             body:       body.clone(),
+            format:     format.clone(),
           };
-          match self.rooms.get_mut(&room_id) {
+          match self.logstore.store(&message.to_log()) {
+            Ok(()) => {},
+            Err(_) => return Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
+          }
+          match self.rooms.rooms.get_mut(&room_id) {
             Some((_,room_history)) => room_history.push(message.clone()),
             None                 => return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Room not found".to_string())),
           }
