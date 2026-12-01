@@ -1,3 +1,4 @@
+use chrono::Utc;
 use serde::{Deserialize,Serialize};
 use std::{
   collections::HashMap,
@@ -5,7 +6,7 @@ use std::{
   io::{BufReader,BufWriter,Write},
 };
 
-use crate::collections::Config;
+use crate::collections::{Config,Sequence};
 
 use crate::defaults::*;
 
@@ -15,9 +16,10 @@ use super::*;
 
 #[derive(Clone,Debug)]
 pub struct ApronLogStore {
-  pub config: Config,
-  pub path:   String,
-  pub logs:   Vec<ApronLog>,
+  pub sequence: Sequence,
+  pub config:   Config,
+  pub path:     String,
+  pub logs:     Vec<ApronLog>,
 }
 
 impl ApronLogStore {
@@ -96,13 +98,14 @@ impl ApronLogStore {
       None => {
         let room_title:       String = self.config.get("default_room_title");
         let room_description: String = self.config.get("default_room_description");
+        let id: ApronId = self.next();
         let default_room: ApronRoom = ApronRoom {
-          room_id:     ApronId::from_now(),
+          room_id:     id.clone(),
           title:       if !room_title.is_empty()       { Some(room_title)       } else { None },
           description: if !room_description.is_empty() { Some(room_description) } else { None },
         };
         rooms.insert(default_room.room_id.clone(),(default_room.clone(),Vec::new()));
-        if self.store(&default_room.to_log()).is_err() { return None }
+        if self.store(&default_room.to_log(&id)).is_err() { return None }
         default_room.room_id
       },
     };
@@ -121,6 +124,11 @@ impl ApronLogStore {
       default_room: default_room,
       rooms:        rooms,
     })
+  }
+
+  pub fn next(&mut self) -> ApronId {
+    let id: u64 = Utc::now().timestamp_millis() as u64;
+    ApronId::new((if id <= *self.sequence { self.sequence.next() } else { self.sequence.sequence = id; id }).to_string())
   }
 
   pub fn store(&mut self, entry: &ApronLog) -> Result<(),String> {
@@ -151,6 +159,7 @@ impl ApronLogStore {
   }
 
   pub fn load_logs(config: &Config, path: &String) -> Option<ApronLogStore> {
+    let mut sequence: Sequence = Default::default();
     let files = match fs::read_dir(path) {
       Ok(files) => files,
       Err(err)  => {
@@ -178,12 +187,15 @@ impl ApronLogStore {
       };
       let reader = BufReader::new(file);
       match serde_json::from_reader::<_,ApronLog>(reader) {
-        Ok(entry) => logs.push(entry),
+        Ok(entry) => {
+          if let Ok(id) = entry.log_id.parse::<u64>() && id > *sequence { sequence.sequence = id }
+          logs.push(entry);
+        },
         Err(err)  => log::warn!("Failed to parse {:?}: {}",file_path,err),
       }
     }
     logs.sort_by_key(|entry| entry.log_id.parse::<u64>().unwrap_or(0));
-    Some(Self { config: config.clone(), path: path.clone(), logs: logs })
+    Some(Self { sequence: sequence, config: config.clone(), path: path.clone(), logs: logs })
   }
 }
 

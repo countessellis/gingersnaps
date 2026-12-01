@@ -33,9 +33,9 @@ impl ApronUser {
     ApronResult::new(&req_id,&serde_json::json!({ "you": self }))
   }
 
-  pub fn to_log(&self) -> ApronLog {
+  pub fn to_log(&self, id: &ApronId) -> ApronLog {
     ApronLog {
-      log_id: ApronId::from_now(),
+      log_id:  id.clone(),
       payload: ApronLogPayload::User(self.clone()),
     }
   }

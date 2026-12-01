@@ -85,15 +85,9 @@ impl ApronFrame {
     ws.send(Message::Text(json.into()))
   }
 
-  pub fn to_log(&mut self) -> ApronLog {
+  pub fn to_log(&mut self, id: &ApronId) -> ApronLog {
     ApronLog {
-      log_id: match self {
-        ApronFrame::Message { message_id, log_id, .. } => {
-          let message_id = message_id.get_or_insert_with(ApronId::from_now).clone();
-          log_id.get_or_insert_with(|| message_id.clone()).clone()
-        }
-        _ => ApronId::from_now(),
-      },
+      log_id:  id.clone(),
       payload: ApronLogPayload::Frame(self.clone()),
     }
   }

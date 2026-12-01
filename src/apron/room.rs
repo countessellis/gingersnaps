@@ -24,9 +24,9 @@ impl ApronRoom {
     }
   }
 
-  pub fn to_log(&self) -> ApronLog {
+  pub fn to_log(&self, id: &ApronId) -> ApronLog {
     ApronLog {
-      log_id: ApronId::from_now(),
+      log_id:  id.clone(),
       payload: ApronLogPayload::Room(self.clone()),
     }
   }

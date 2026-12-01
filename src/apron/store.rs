@@ -180,7 +180,8 @@ impl ApronStore {
           "guest" => {
              match self.guests.new_guest() {
                Some(guest) => {
-                 match self.logstore.store(&guest.to_log()) {
+                 let log_id: ApronId = self.logstore.next();
+                 match self.logstore.store(&guest.to_log(&log_id)) {
                    Ok(()) => Ok(guest),
                    Err(_) => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
                  }
@@ -219,7 +220,7 @@ impl ApronStore {
   }
 
   pub fn create_room(&mut self, title: Option<String>, description: Option<String>) -> ApronId {
-    let id: ApronId = ApronId::from_now();
+    let id: ApronId = self.logstore.next();
     let room: ApronRoom = ApronRoom {
       room_id:     id.clone(),
       title:       title.clone(),
@@ -237,7 +238,7 @@ impl ApronStore {
         } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
           return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()));
         } else {
-          let id: ApronId = ApronId::from_now();
+          let id: ApronId = self.logstore.next();
           let room_id = room_id.clone().unwrap_or_else(|| self.rooms.default_room.clone());
           let mut message: ApronFrame = ApronFrame::Message {
             log_id:     Some(id.clone()),
@@ -248,7 +249,7 @@ impl ApronStore {
             body:       body.clone(),
             format:     format.clone(),
           };
-          match self.logstore.store(&message.to_log()) {
+          match self.logstore.store(&message.to_log(&id)) {
             Ok(()) => {},
             Err(_) => return Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
           }
