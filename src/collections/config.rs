@@ -186,6 +186,8 @@ impl Config {
 
   pub fn from_file(&mut self, config_dir: &String, config_file: &String) {
     log::debug!("Finding default config directory and default config file.");
+    self.set(&"config_dir".to_string(),config_dir);
+    self.set(&"config_file".to_string(),config_file);
     let mut config_file = format!("{}/{}",config_dir,config_file);
     let mut args: Args = args();
     while let Some(arg) = args.next() {

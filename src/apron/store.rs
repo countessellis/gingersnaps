@@ -1,13 +1,16 @@
+use crossbeam_channel::Receiver;
 use serde_json::Value;
 use std::{
   fs,
   fs::File,
   io::{BufWriter,Write},
+  thread,
 };
 
 use crate::collections::Config;
 
 use crate::defaults::*;
+use crate::protocol::*;
 use super::*;
 
 ///////////// ApronStore
@@ -21,44 +24,147 @@ pub struct ApronStore {
 }
 
 impl ApronStore {
-  pub fn new(config: &Config) -> Option<Self> {
+  pub fn init(config: &Config, requests: Receiver<ProcessRequest>) -> Result<(),String>{
     log::info!("Initializing Apron Store...");
     let cache_dir: String = config.get("cache_dir");
-    if !cache_dir.is_empty() {
-      match fs::create_dir_all(&cache_dir) {
-        Ok(()) => log::info!("Created cache directory {} if absent.",cache_dir),
-        Err(_) => {
-          log::error!("Failed to create cache directory {}.",cache_dir);
-          return None;
-        },
-      }
-      let mut logstore: ApronLogStore = match ApronLogStore::new(config) {
-        Some(logstore) => logstore,
-        None => {
-          log::error!("Failed to create Log Store, aborting initialization of Apron Store.");
-          return None;
-        },
-      };
-      let rooms: ApronRooms = match logstore.rooms() {
-        Some(rooms) => rooms,
-        None => {
-          log::error!("Failed to discover rooms, aborting initialization of Apron Store.");
-          return None;
-        },
-      };
-      Some(Self {
-        path:         cache_dir.clone(),
-        users:        logstore.users(),
-        guests:       logstore.guests(),
-        rooms:        rooms,
-        logstore:     logstore,
-      })
-    } else {
+    if cache_dir.is_empty() {
       log::error!("Cache directory not defined in config, Apron Store cannot be initialized.");
-      None
+      return Err(format!("Cache directory not defined in config, Apron Store cannot be initialized"));
     }
+    match fs::create_dir_all(&cache_dir) {
+      Ok(()) => log::info!("Created cache directory {} if absent.",cache_dir),
+      Err(_) => {
+        log::error!("Failed to create cache directory {}.",cache_dir);
+        return Err(format!("Failed to create cache directory {}.",cache_dir));
+      },
+    }
+    let mut logstore: ApronLogStore = match ApronLogStore::new(config) {
+      Some(logstore) => logstore,
+      None => {
+        log::error!("Failed to create Log Store, aborting initialization of Apron Store.");
+        return Err(format!("Failed to create Log Store, aborting initialization of Apron Store."));
+      },
+    };
+    let rooms: ApronRooms = match logstore.rooms() {
+      Some(rooms) => rooms,
+      None => {
+        log::error!("Failed to discover rooms, aborting initialization of Apron Store.");
+        return Err(format!("Failed to discover rooms, aborting initialization of Apron Store."));
+      },
+    };
+    let mut store: Self = Self {
+      path:         cache_dir.clone(),
+      users:        logstore.users(),
+      guests:       logstore.guests(),
+      rooms:        rooms,
+      logstore:     logstore,
+    };
+    thread::spawn({
+      let requests = requests.clone();
+      move || {
+        store.engine(requests);
+      }
+    });
+    Ok(())
   }
 
+  fn engine(&mut self, requests: Receiver<ProcessRequest>) {
+    loop {
+      let mut exit: bool = false;
+      for request in requests.try_iter() {
+        let response: ProcessResponse = match request.command.as_str() {
+          "server_info" => {
+            ProcessResponse::ChatFrame(self.server_info())
+          },
+          "message" => {
+            match request.args {
+              ProcessArgs::ChatFrame((id,frame)) => match id {
+                Some(id) => {
+                  match self.append_to_room(&id,&frame) {
+                    Ok(reply) => ProcessResponse::ChatResult(reply),
+                    Err(err)  => ProcessResponse::ChatError(err),
+                  }
+                },
+                _ => ProcessResponse::Error("Request ID required for message requests to server.".to_string()),
+              }
+              _ => ProcessResponse::Error("Invalid server arguments.".to_string()),
+            }
+          },
+          "auth" => {
+            match request.args {
+              ProcessArgs::ChatFrame((id,frame)) => match id {
+                Some(id) => {
+                  match self.auth(&id,&frame) {
+                    Ok(user) => ProcessResponse::ChatUser(user),
+                    Err(err) => ProcessResponse::ChatError(err),
+                  }
+                },
+                _ => ProcessResponse::Error("Request ID required for auth requests to server.".to_string()),
+              }
+              _ => ProcessResponse::Error("Invalid server arguments.".to_string()),
+            }
+          },
+          "new_user" => {
+            match request.args {
+              ProcessArgs::Text(scheme) => match self.new_user(&scheme) {
+                Ok(user) => ProcessResponse::ChatUser(user),
+                Err(err) => ProcessResponse::Error(err),
+              }
+              _ => ProcessResponse::Error("Invalid arguments.".to_string()),
+            }
+          },
+          "update_user" => {
+            match request.args {
+              ProcessArgs::ChatUser((id,user)) => match id {
+                Some(id) => match self.update_user(&id,&user) {
+                  Ok(user) => ProcessResponse::ChatUser(user),
+                  Err(err) => ProcessResponse::ChatError(err),
+                },
+                _ => ProcessResponse::Error("Request ID required for update_user requests to server.".to_string()),
+              }
+              _ => ProcessResponse::Error("Invalid arguments.".to_string()),
+            }
+          },
+          "create_room" => {
+            match request.args {
+              ProcessArgs::None => ProcessResponse::ChatId(self.create_room(None,None)),
+              _                => ProcessResponse::Error("Invalid arguments.".to_string()),
+            }
+          },
+          "get_room" => {
+            match request.args {
+              ProcessArgs::ChatId(room) => {
+                match self.get_room(&room) {
+                  Some(room) => ProcessResponse::ChatRoom(room),
+                  None       => ProcessResponse::None,
+                }
+              },
+              _ => ProcessResponse::Error("Invalid arguments.".to_string()),
+            }
+          },
+          "poll"  => {
+            match request.args {
+              ProcessArgs::Text(last) => ProcessResponse::ChatLogs(self.poll(&last)),
+              _                       => ProcessResponse::Error("Invalid arguments.".to_string()),
+            }
+          },
+          "exit" => {
+            exit = true;
+            ProcessResponse::Exit
+          },
+          _ => {
+            log::error!("Received invalid server command: {}",request.command);
+            ProcessResponse::Error(format!("Received invalid server command: {}",request.command))
+          },
+        };
+        if request.sender.send(response).is_err() {
+          log::error!("Failed to send response for {} operation.",request.command);
+        }
+        if exit { return; }
+      }
+    }
+  }
+  
   pub fn server_info(&self) -> ApronFrame {
     ApronFrame::Server { apron: APRON_VERSION, auth: APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(), ping: 30 }
   }

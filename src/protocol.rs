@@ -3,19 +3,19 @@ use serde_json::Value;
 
 use crate::apron::*;
 
-///////////// ServerRequest
+///////////// ProcessRequest
 
 #[derive(Debug, Clone)]
-pub struct ServerRequest {
+pub struct ProcessRequest {
   pub command: String,
-  pub args:    ServerArgs,
-  pub sender:  Sender<ServerResponse>,
+  pub args:    ProcessArgs,
+  pub sender:  Sender<ProcessResponse>,
 }
 
-///////////// ServerArgs
+///////////// ProcessArgs
 
 #[derive(Debug, Clone)]
-pub enum ServerArgs {
+pub enum ProcessArgs {
   Bytes(Vec<u8>),
   ChatHistory(Vec<ApronFrame>),
   ChatFrame((Option<ApronId>,ApronFrame)),
@@ -27,10 +27,10 @@ pub enum ServerArgs {
   None,
 }
 
-///////////// ServerResponse
+///////////// ProcessResponse
 
 #[derive(Debug, Clone)]
-pub enum ServerResponse {
+pub enum ProcessResponse {
   Bytes(Vec<u8>),
   ChatError(ApronError),
   ChatFrame(ApronFrame),
@@ -43,5 +43,6 @@ pub enum ServerResponse {
   Id(u64),
   Text(String),
   Error(String),
+  Exit,
   None,
 }

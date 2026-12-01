@@ -20,19 +20,19 @@ use crate::protocol::*;
 ///////////// Server
 
 impl Server {
-  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>, path: &String, server: &Sender<ServerRequest>) {
+  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>, path: &String, server: &Sender<ProcessRequest>, chat: &Sender<ProcessRequest>) {
     println!("WebSocket connected on path: {}", path);
     let mut you: Option<ApronUser> = None;
     let mut last: u64 = Utc::now().timestamp_millis() as u64;
-    let (tx,rx) = unbounded::<ServerResponse>();
-    let server_info = ServerRequest {
+    let (tx,rx) = unbounded::<ProcessResponse>();
+    let server_info = ProcessRequest {
       command: "server_info".to_string(),
-      args: ServerArgs::None,
+      args: ProcessArgs::None,
       sender: tx,
     };
     log::debug!("Requesting server info from main thread.");
-    if server.send(server_info).is_err() { return; }
-    if let Ok(ServerResponse::ChatFrame(server_frame)) = rx.recv() {
+    if chat.send(server_info).is_err() { return; }
+    if let Ok(ProcessResponse::ChatFrame(server_frame)) = rx.recv() {
       log::debug!("Received server frame from main thread: {:?}",server_frame);
       if server_frame.notify(ws).is_err() { return; }
     }
@@ -41,15 +41,15 @@ impl Server {
     }
     loop {
       log::debug!("Polling for new messages.");
-      let (tx,rx) = unbounded::<ServerResponse>();
-      let poll = ServerRequest {
+      let (tx,rx) = unbounded::<ProcessResponse>();
+      let poll = ProcessRequest {
         command: "poll".to_string(),
-        args: ServerArgs::Text(last.to_string()),
+        args: ProcessArgs::Text(last.to_string()),
         sender: tx,
       };
-      if server.send(poll).is_err() { break; }
+      if chat.send(poll).is_err() { break; }
       match rx.recv() {
-        Ok(ServerResponse::ChatLogs(logs)) => {
+        Ok(ProcessResponse::ChatLogs(logs)) => {
           log::debug!("Polling received {} log entries for connection {}.",logs.len(),ws_id);
           for entry in logs {
             match entry.payload {
@@ -77,19 +77,19 @@ impl Server {
           match frame {
             ApronFrame::Auth { .. } => {
               if let Some(id) = id {
-                let (tx,rx) = unbounded::<ServerResponse>();
-                let auth = ServerRequest {
+                let (tx,rx) = unbounded::<ProcessResponse>();
+                let auth = ProcessRequest {
                   command: "auth".to_string(),
-                  args: ServerArgs::ChatFrame((Some(id.clone()),frame)),
+                  args: ProcessArgs::ChatFrame((Some(id.clone()),frame)),
                   sender: tx,
                 };
-                if server.send(auth).is_err() { break; }
+                if chat.send(auth).is_err() { break; }
                 match rx.recv() {
-                  Ok(ServerResponse::ChatUser(user)) => {
+                  Ok(ProcessResponse::ChatUser(user)) => {
                     you = Some(user.clone());
                     if user.to_result(&id).send(ws).is_err() { break; };
                   },
-                  Ok(ServerResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
+                  Ok(ProcessResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
                   _ => if ApronError::new(&id,&ApronErrorCode::Unsupported,&"Unsupported auth scheme".to_string()).send(ws).is_err() { break },
                 }
               }
@@ -99,20 +99,20 @@ impl Server {
                 if let Some(mut user) = you.clone() {
                   if let Some(name)   = name { user.name = Some(name.clone()) }
                   if let Some(avatar) = avatar { user.avatar = Some(avatar.clone()) }
-                  let (tx,rx) = unbounded::<ServerResponse>();
-                  let update_user = ServerRequest {
+                  let (tx,rx) = unbounded::<ProcessResponse>();
+                  let update_user = ProcessRequest {
                     command: "update_user".to_string(),
-                    args: ServerArgs::ChatUser((Some(id.clone()),user)),
+                    args: ProcessArgs::ChatUser((Some(id.clone()),user)),
                     sender: tx,
                   };
-                  if server.send(update_user).is_err() { break; }
+                  if chat.send(update_user).is_err() { break; }
                   match rx.recv() {
-                    Ok(ServerResponse::ChatUser(user)) => {
+                    Ok(ProcessResponse::ChatUser(user)) => {
                       you = Some(user.clone());
                       if user.to_result(&id).send(ws).is_err() { break; };
                     },
-                    Ok(ServerResponse::ChatResult(reply)) => if reply.send(ws).is_err() { break; },
-                    Ok(ServerResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
+                    Ok(ProcessResponse::ChatResult(reply)) => if reply.send(ws).is_err() { break; },
+                    Ok(ProcessResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
                     _ => if ApronError::new(&id,&ApronErrorCode::InternalError,&"Failed to update you".to_string()).send(ws).is_err() { break },
                   }
                 } else {
@@ -128,16 +128,16 @@ impl Server {
                 } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
                   if ApronError::new(&id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()).send(ws).is_err() { break }
                 } else {
-                  let (tx,rx) = unbounded::<ServerResponse>();
-                  let message = ServerRequest {
+                  let (tx,rx) = unbounded::<ProcessResponse>();
+                  let message = ProcessRequest {
                     command: "message".to_string(),
-                    args: ServerArgs::ChatFrame((Some(id.clone()),frame)),
+                    args: ProcessArgs::ChatFrame((Some(id.clone()),frame)),
                     sender: tx,
                   };
-                  if server.send(message).is_err() { break; }
+                  if chat.send(message).is_err() { break; }
                   match rx.recv() {
-                    Ok(ServerResponse::ChatResult(reply)) => if reply.send(ws).is_err() { break; },
-                    Ok(ServerResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
+                    Ok(ProcessResponse::ChatResult(reply)) => if reply.send(ws).is_err() { break; },
+                    Ok(ProcessResponse::ChatError(err)) => if err.send(ws).is_err() { break; },
                     _ => if ApronError::new(&id,&ApronErrorCode::InternalError,&"Failed to store message".to_string()).send(ws).is_err() { break },
                   }
                 }

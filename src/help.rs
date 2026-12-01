@@ -3,16 +3,14 @@ use std::collections::HashMap;
 
 use crate::util;
 
-use crate::collections::{Config,Fields};
+use crate::collections::Fields;
 
 use crate::defaults::*;
 
 ///////////// Help
 
 #[derive(Debug,Clone)]
-pub(crate) struct Help {
-  config: Config,
-}
+pub(crate) struct Help;
 
 impl fmt::Display for Help {
   fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -35,7 +33,7 @@ impl fmt::Display for Help {
       format!("  --version | -V                           Display version"),
     ];
     let fields: Fields = Fields::new(&HashMap::from([
-      ("RUNAS",self.config.get("ranas")),
+      ("RUNAS",util::bin_name()),
       ("DESCRIPTION",DESCRIPTION.to_string()),
       ("DETAILS",details.join("\n")),
       ("COPYRIGHT",COPYRIGHT.to_string()),
@@ -47,8 +45,8 @@ impl fmt::Display for Help {
 }
 
 impl Help {
-  pub(crate) fn new(config: &Config) -> Help {
-    Help { config: config.clone() }
+  pub(crate) fn new() -> Self {
+    Self 
   }
 }
 

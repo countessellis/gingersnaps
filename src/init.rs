@@ -1,6 +1,3 @@
-use crate::collections::Config;
-use crate::config;
-
 use crate::help::*;
 use crate::mode::*;
 use crate::server::*;
@@ -11,14 +8,12 @@ use crate::version::*;
 
 pub fn run() {
   log::info!("{}",version());
-  let config: Config = config::init();
-  log::info!("{}",config);
   let mode: Mode = Mode::mode();
   match mode {
     Mode::Server => {
       println!("{}",splash());
       println!("{}",version());
-      match Server::new(&config) {
+      match Server::new() {
         Ok(mut server) => {
           server.listen();
         },
@@ -26,7 +21,7 @@ pub fn run() {
       }
     },
     Mode::Help => {
-      let help: Help = Help::new(&config);
+      let help: Help = Help::new();
       println!("{}",help);
     },
     Mode::Version => {
