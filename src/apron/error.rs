@@ -65,7 +65,7 @@ impl ApronError {
     }
   }
 
-  pub(crate) fn to_string(&self) -> String {
+  pub fn to_string(&self) -> String {
     let json = serde_json::to_string(self).unwrap_or_else(|e| {
       log::error!("Failed to serialize ApronError: {}", e);
       r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
