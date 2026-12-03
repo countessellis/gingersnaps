@@ -85,6 +85,13 @@ impl ApronFrame {
     ws.send(Message::Text(json.into()))
   }
 
+  pub fn to_notification(&self) -> String {
+    serde_json::to_string(self).unwrap_or_else(|e| {
+      log::error!("Failed to serialize Apron Notification: {}", e);
+      r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
+    })
+  }
+
   pub fn to_log(&mut self, id: &ApronId) -> ApronLog {
     ApronLog {
       log_id:  id.clone(),

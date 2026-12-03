@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod body;
 pub mod embed;
 pub mod error;
@@ -11,6 +12,7 @@ pub mod room;
 pub mod store;
 pub mod user;
 
+pub use agent::{ApronAgent};
 pub use body::{ApronBody};
 pub use embed::{ApronEmbed};
 pub use error::{ApronError,ApronErrorBody,ApronErrorCode};

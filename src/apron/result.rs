@@ -1,6 +1,4 @@
 use serde::{Deserialize,Serialize,};
-use tiny_http::ReadWrite;
-use tungstenite::{Message,WebSocket};
 
 use super::*;
 
@@ -21,12 +19,11 @@ impl<T: serde::Serialize + Clone> ApronResult<T> {
     }
   }
 
-  pub(crate) fn send(&self, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>) -> Result<(),tungstenite::Error> {
+  pub fn to_string(&self) -> String {
     let json = serde_json::to_string(self).unwrap_or_else(|e| {
-      log::error!("Failed to serialize Apron Result: {}", e);
+      log::error!("Failed to serialize ApronResult: {}", e);
       r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
     });
-    log::debug!("Sending Result: {}",json);
-    ws.send(Message::Text(json.into()))
+    json
   }
 }
