@@ -212,6 +212,6 @@ pub struct ApronLog {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub enum ApronLogPayload {
   Frame(ApronFrame),
-  User(ApronUser),
   Room(ApronRoom),
+  User(ApronUser),
 }

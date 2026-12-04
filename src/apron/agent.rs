@@ -61,7 +61,7 @@ impl ApronAgent {
     }
     match rx.recv() {
       Ok(ProcessResponse::ChatFrame(server_frame)) => {
-        log::debug!("Received server frame from Apron: {:?}",server_frame);
+        log::debug!("Received server frame from Apron: {:?} (notice: {})",server_frame,server_frame.to_notification());
         Ok(server_frame.to_notification())
       },
       Err(err) => Err(format!("Failed to receive response from Apron: {}",err)),

@@ -1,6 +1,6 @@
 use crossbeam_channel::{Receiver,Sender};
 use std::{
-  collections::HashMap,
+  io::Read,
   str::FromStr,
   thread,
 };
@@ -11,7 +11,7 @@ use tungstenite::{
 };
 use url::Url;
 
-use super::Server;
+use super::*;
 
 use crate::protocol::*;
 use crate::defaults::*;
@@ -19,7 +19,16 @@ use crate::defaults::*;
 ///////////// Server
 
 impl Server {
-  pub(crate) fn process(incoming: &Receiver<Request>, server: Sender<ProcessRequest>, tenants: &HashMap<String,Sender<ProcessRequest>>) {
+  pub(crate) fn respond<R: Read>(request: Request, mut response: Response<R>) -> Result<(),std::io::Error>{
+    if let Ok(server_header) = Header::from_str(&format!("Server: {}/{}",APP_NAME,VERSION_ID)) {
+      response = response.with_header(server_header);
+    } else {
+      log::error!("Failed to parse server header, using default.");
+    }
+    request.respond(response)
+  }
+
+  pub(crate) fn process(incoming: &Receiver<Request>, server: Sender<ProcessRequest>, tenants: &Tenants) {
     let mut ws_id: u64 = 0;
     for request in incoming.iter() {
       if let Some(remote) = request.remote_addr() {
@@ -27,39 +36,15 @@ impl Server {
         let base_url = Url::parse("http://localhost").unwrap();
         if let Ok(parsed_url) = base_url.join(request.url()) {
           let path = parsed_url.path().to_string();
-          let tenant = {
-            let parts: Vec<&str> = path.split("/").collect();
-            if parts.len() < 2 {
-              match tenants.get(&"default".to_string()) {
-                Some(tenant) => {
-                  log::debug!("Processing request for default tenant.");
-                  tenant
-                },
-                None => {
-                  log::error!("Failed to get default tenant.");
-                  continue;
-                },
-              }
-            } else {
-              match tenants.get(&parts[1].to_string()) {
-                Some(tenant) => {
-                  log::debug!("Processing request for tenant '{}'.",parts[1]);
-                  tenant
-                },
-                None => match tenants.get(&"default".to_string()) {
-                  Some(tenant) => {
-                    log::debug!("Processing request for default tenant.");
-                    tenant
-                  },
-                  None => {
-                    log::error!("Failed to get default tenant.");
-                    continue;
-                  },
-                },
-              }
-            }
-          };
           log::info!("Request {} received for on {}",ws_id,path);
+          let tenant = match tenants.by_request(&request) {
+            Some(tenant) => tenant,
+            None => {
+              log::error!("Tenant not found and no default!");
+              let _ = Self::respond(request,Response::from_string("Internal error").with_status_code(500));
+              continue;
+            },
+          };
           ws_id += 1;
           thread::spawn({
             let server = server.clone();
@@ -70,8 +55,7 @@ impl Server {
               if is_ws_upgrade {
                 let is_valid_version = request.headers().iter().any(|header| { header.field.equiv("Sec-WebSocket-Version") && header.value.as_str().trim() == "13" });
                 if !is_valid_version {
-                  let response = Response::empty(StatusCode(426)).with_header(Header::from_str("Sec-WebSocket-Version: 13").unwrap());
-                  let _ = request.respond(response);
+                  let _ = Self::respond(request,Response::empty(StatusCode(426)).with_header(Header::from_str("Sec-WebSocket-Version: 13").unwrap()));
                   return;
                 }
                 if let Some(key) = request.headers().iter().find(|header| header.field.equiv("Sec-WebSocket-Key")).map(|header| header.value.as_str().to_string()) {
@@ -86,6 +70,8 @@ impl Server {
                   Self::websocket(ws_id, &mut ws,&path,&server,&chat);
                   return;
                 }
+              } else {
+                let _ = Self::respond(request,Response::from_string("Not Found").with_status_code(404));
               }
             }
           });

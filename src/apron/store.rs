@@ -17,6 +17,7 @@ use super::*;
 
 pub struct ApronStore {
   pub path:         String,
+  pub server:       ApronFrame,
   pub users:        ApronUsers,
   pub guests:       ApronGuests,
   pub rooms:        ApronRooms,
@@ -38,6 +39,14 @@ impl ApronStore {
         return Err(format!("Failed to create cache directory {}.",cache_dir));
       },
     }
+   let server_frame: ApronFrame = ApronFrame::Server {
+      apron:       APRON_VERSION,
+      auth:        APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(),
+      title:       { let title: String = config.get("server_title"); if title.is_empty() { None } else { Some(title) } },
+      description: { let description: String = config.get("server_description"); if description.is_empty() { None } else { Some(description) } },
+      welcome:     { let welcome: String = config.get("server_welcome"); if welcome.is_empty() { None } else { Some(welcome) } },
+      ping:        Some(30),
+    };
     let mut logstore: ApronLogStore = match ApronLogStore::new(config) {
       Some(logstore) => logstore,
       None => {
@@ -54,6 +63,7 @@ impl ApronStore {
     };
     let mut store: Self = Self {
       path:         cache_dir.clone(),
+      server:       server_frame,
       users:        logstore.users(),
       guests:       logstore.guests(),
       rooms:        rooms,
@@ -73,9 +83,7 @@ impl ApronStore {
       let mut exit: bool = false;
       for request in requests.try_iter() {
         let response: ProcessResponse = match request.command.as_str() {
-          "server_info" => {
-            ProcessResponse::ChatFrame(self.server_info())
-          },
+          "server_info" => ProcessResponse::ChatFrame(self.server.clone()),
           "message" => {
             match request.args {
               ProcessArgs::ChatFrame((id,frame)) => match id {
@@ -165,10 +173,6 @@ impl ApronStore {
     }
   }
   
-  pub fn server_info(&self) -> ApronFrame {
-    ApronFrame::Server { apron: APRON_VERSION, auth: APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(), ping: 30 }
-  }
-
   pub fn poll(&self, last: &String) -> Vec<ApronLog> {
     self.logstore.poll(last)
   }

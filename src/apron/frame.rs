@@ -47,9 +47,16 @@ pub enum ApronFrame {
     body:      String,
   },
   Server {
-    apron:     u64,
-    auth:      Vec<String>,
-    ping:      u64,
+    apron:       u64,
+    auth:        Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title:       Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    welcome:     Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ping:        Option<u64>,
   },
   Status {
     text:     String,
