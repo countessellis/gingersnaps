@@ -27,10 +27,13 @@ Options:
 
   --cache_dir <DIR>                        Cache directory (default: cache)
   --listen_addr <ADDR>                     IP address and port to listen on (default: 0.0.0.0:17187)
+  --tenants <TENANTS>                      A comma separated list of config files for individual tenants within the server (default: none)
 
 Apron Setting
 
-  --default_room <ID>                      Default room's ID, as a string (default: default)
+  --server_title <TITLE>                   Server's title, as a string (default: Gingersnaps)
+  --server_description <DESCRIPTION>       Server's description, as a string (default: A Gingersnaps Server)
+  --server_welcome <WELCOME>               Server's welcome message, as a string (default: Welcome to the server!)
   --default_room_title <TITLE>             Default room's title, as a string (default: Den)
   --default_room_description <DESCRIPTION> Default room's description, as a string (default: Where the pack gathers.)
 
