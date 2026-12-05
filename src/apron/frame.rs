@@ -16,9 +16,6 @@ pub enum ApronFrame {
   Auth {
     scheme:    String,
   },
-  AuthResult {
-    you:       ApronUser,
-  },
   History {
     room_id: Option<ApronId>,
     after:   Option<String>,
@@ -49,20 +46,19 @@ pub enum ApronFrame {
   },
   Ping {},
   Pong,
-  Send {
-    body:      String,
-  },
   Server {
-    apron:       u64,
-    auth:        Vec<String>,
+    apron:        u64,
+    auth:         Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    title:       Option<String>,
+    title:        Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
+    description:  Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    welcome:     Option<String>,
+    capabilities: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    ping:        Option<u64>,
+    welcome:      Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ping:         Option<u64>,
   },
   Status {
     text:     String,
@@ -75,13 +71,11 @@ impl fmt::Display for ApronFrame {
   fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
     match self {
       Self::Auth        { .. } => write!(f,"auth"),
-      Self::AuthResult  { .. } => write!(f,"auth result"),
       Self::Me          { .. } => write!(f,"me"),
       Self::History     { .. } => write!(f,"history"),
       Self::Message     { .. } => write!(f,"message"),
       Self::Ping        { .. } => write!(f,"ping"),
       Self::Pong        { .. } => write!(f,"pong"),
-      Self::Send        { .. } => write!(f,"send"),
       Self::Server      { .. } => write!(f,"server"),
       Self::Status      { .. } => write!(f,"status"),
       Self::Unknown     { .. } => write!(f,"unknown"),

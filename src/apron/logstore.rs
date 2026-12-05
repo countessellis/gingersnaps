@@ -1,5 +1,6 @@
 use chrono::Utc;
 use serde::{Deserialize,Serialize};
+use serde_json::Value;
 use std::{
   collections::HashMap,
   fs::{self,File},
@@ -64,15 +65,17 @@ impl ApronLogStore {
   }
 
   pub fn history(&self, room_id: &Option<ApronId>, after: &Option<String>, before: &Option<String>, limit: &Option<u64>) -> ApronHistory {
+    log::debug!("Gathering logs.");
     let mut logs: Vec<ApronLog> = Vec::new();
+    let mut rooms: Vec<ApronRoom> = Vec::new();
     for log in &self.logs {
       match log.payload {
         ApronLogPayload::Room(ref room) => {
           match room_id {
             Some(room_id) => if *room_id == room.room_id {
-              logs.push(log.clone());
+              rooms.push(room.clone());
             },
-            None => logs.push(log.clone()),
+            None => rooms.push(room.clone()),
           }
         },
         ApronLogPayload::Frame(ref frame) => {
@@ -116,15 +119,14 @@ impl ApronLogStore {
     };
     let first_log_id = slice.first().map(|l| l.log_id.clone());
     let last_log_id = slice.last().map(|l| l.log_id.clone());
-    let mut rooms = Vec::new();
     let mut messages = Vec::new();
     for entry in slice {
       match &entry.payload {
-        ApronLogPayload::Room(room) => rooms.push(room.clone()),
         ApronLogPayload::Frame(frame) => messages.push(frame.clone()),
         _ => {}
       }
     }
+    log::debug!("Gathered {} total logs, after filter, {} rooms and {} messages.",logs.len(),rooms.len(),messages.len());
     ApronHistory {
       rooms:          rooms,
       messages:       messages,
@@ -331,15 +333,25 @@ pub enum ApronLogPayload {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ApronHistory {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  rooms:          Vec<ApronRoom>,
+  pub rooms:          Vec<ApronRoom>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  messages:       Vec<ApronFrame>,
+  pub messages:       Vec<ApronFrame>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  first_log_id:   Option<ApronId>,
+  pub first_log_id:   Option<ApronId>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  last_log_id:    Option<ApronId>,
+  pub last_log_id:    Option<ApronId>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  more:           Option<bool>,
-  latest_log_id:  ApronId,
-  history_log_id: Option<ApronId>,
+  pub more:           Option<bool>,
+  pub latest_log_id:  ApronId,
+  pub history_log_id: Option<ApronId>,
+}
+
+impl ApronHistory {
+  pub fn to_result(&self, req_id: &ApronId) -> ApronResult<Value> {
+    let json = serde_json::to_value(self).unwrap_or_else(|e| {
+      log::error!("Failed to serialize Apron History: {}", e);
+      r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.into()
+    });
+    ApronResult::new(&req_id,&json)
+  }
 }

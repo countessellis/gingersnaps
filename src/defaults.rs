@@ -47,6 +47,7 @@ pub(crate) const DEFAULT_LISTEN_ADDR: &str    = "0.0.0.0:17187";
 // Apron Defaults:
 pub(crate) const APRON_VERSION:                    u64     = 11;
 pub(crate) const APRON_SUPPORTED_AUTH:             &[&str] = &["guest"];
+pub(crate) const DEFAULT_APRON_CAPABILITIES:       &[&str] = &["history"];
 pub(crate) const DEFAULT_APRON_MAX_HISTORY:        u64     = 10000;
 pub(crate) const DEFAULT_APRON_SERVER_TITLE:       &str    = "Gingersnaps";
 pub(crate) const DEFAULT_APRON_SERVER_DESCRIPTION: &str    = "A Gingersnaps Server";

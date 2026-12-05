@@ -36,6 +36,7 @@ impl ApronAgent {
     log::debug!("Received Frame: {:?}",frame);
     match frame {
       ApronFrame::Auth    { .. } => self.auth(&id,&frame),
+      ApronFrame::History { .. } => self.history(&id,&frame),
       ApronFrame::Me      { .. } => self.me(&id,&frame),
       ApronFrame::Message { .. } => self.message(&id,&mut frame),
       ApronFrame::Ping    {}     => Some(ApronFrame::Pong.to_notification()),
@@ -126,6 +127,30 @@ impl ApronAgent {
     }
   }
 
+  pub fn history(&mut self, id: &Option<ApronId>, frame: &ApronFrame) -> Option<String> {
+    if let Some(id) = id {
+      log::debug!("Processing history request.");
+      let (tx,rx) = unbounded::<ProcessResponse>();
+      let poll = ProcessRequest {
+        command: "history".to_string(),
+        args: ProcessArgs::ChatFrame((Some(id.clone()),frame.clone())),
+        sender: tx,
+      };
+      if self.chat.send(poll).is_err() { return None; }
+      match rx.recv() {
+        Ok(ProcessResponse::ChatHistory(history)) => {
+          log::debug!("History contains {} rooms and {} messages.",history.rooms.len(),history.messages.len());
+          log::debug!("History: {}",history.to_result(&id).to_string());
+          Some(history.to_result(&id).to_string())
+        },
+        _ => {
+          log::error!("Failed to poll for new logs.");
+          None
+        }
+      }
+    } else { None }
+  }
+
   pub fn auth(&mut self, id: &Option<ApronId>, frame: &ApronFrame) -> Option<String> {
     if let Some(id) = id {
       let (tx,rx) = unbounded::<ProcessResponse>();
@@ -183,10 +208,10 @@ impl ApronAgent {
       match frame {
         ApronFrame::Message { message_id, body, from, .. } => {
           *from = self.you.clone();
-          if message_id.is_some() {
-            Some(ApronError::new(&id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()).to_string())
-          } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
+          if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
             Some(ApronError::new(&id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()).to_string())
+          } else if message_id.is_some() {
+            Some(ApronError::new(&id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()).to_string())
           } else {
             let (tx,rx) = unbounded::<ProcessResponse>();
             let message = ProcessRequest {

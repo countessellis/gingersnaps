@@ -38,13 +38,14 @@ impl ApronStore {
         return Err(format!("Failed to create cache directory {}.",cache_dir));
       },
     }
-   let server_frame: ApronFrame = ApronFrame::Server {
-      apron:       APRON_VERSION,
-      auth:        APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(),
-      title:       { let title: String = config.get("server_title"); if title.is_empty() { None } else { Some(title) } },
-      description: { let description: String = config.get("server_description"); if description.is_empty() { None } else { Some(description) } },
-      welcome:     { let welcome: String = config.get("server_welcome"); if welcome.is_empty() { None } else { Some(welcome) } },
-      ping:        Some(30),
+    let server_frame: ApronFrame = ApronFrame::Server {
+      apron:        APRON_VERSION,
+      auth:         APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(),
+      title:        { let title: String = config.get("server_title"); if title.is_empty() { None } else { Some(title) } },
+      description:  { let description: String = config.get("server_description"); if description.is_empty() { None } else { Some(description) } },
+      capabilities: Some(DEFAULT_APRON_CAPABILITIES.iter().map(|capability| capability.to_string()).collect()),
+      welcome:      { let welcome: String = config.get("server_welcome"); if welcome.is_empty() { None } else { Some(welcome) } },
+      ping:         Some(30),
     };
     let mut logstore: ApronLogStore = match ApronLogStore::new(config) {
       Some(logstore) => logstore,
