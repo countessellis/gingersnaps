@@ -20,7 +20,6 @@ pub struct ApronStore {
   pub server:       ApronFrame,
   pub users:        ApronUsers,
   pub guests:       ApronGuests,
-  pub rooms:        ApronRooms,
   pub logstore:     ApronLogStore,
 }
 
@@ -54,19 +53,11 @@ impl ApronStore {
         return Err(format!("Failed to create Log Store, aborting initialization of Apron Store."));
       },
     };
-    let rooms: ApronRooms = match logstore.rooms() {
-      Some(rooms) => rooms,
-      None => {
-        log::error!("Failed to discover rooms, aborting initialization of Apron Store.");
-        return Err(format!("Failed to discover rooms, aborting initialization of Apron Store."));
-      },
-    };
     let mut store: Self = Self {
       path:         cache_dir.clone(),
       server:       server_frame,
       users:        logstore.users(),
       guests:       logstore.guests(),
-      rooms:        rooms,
       logstore:     logstore,
     };
     thread::spawn({
@@ -98,6 +89,7 @@ impl ApronStore {
               _ => ProcessResponse::Error("Invalid server arguments.".to_string()),
             }
           },
+          "sequence" => ProcessResponse::Id(*self.logstore.sequence),
           "auth" => {
             match request.args {
               ProcessArgs::ChatFrame((id,frame)) => match id {
@@ -150,10 +142,11 @@ impl ApronStore {
               _ => ProcessResponse::Error("Invalid arguments.".to_string()),
             }
           },
-          "poll"  => {
+          "history"|"poll"  => {
             match request.args {
               ProcessArgs::Text(last) => ProcessResponse::ChatLogs(self.poll(&last)),
-              _                       => ProcessResponse::Error("Invalid arguments.".to_string()),
+              ProcessArgs::ChatFrame((_,ApronFrame::History { room_id, after, before, limit } )) => ProcessResponse::ChatHistory(self.logstore.history(&room_id,&after,&before,&limit)),
+              _ => ProcessResponse::Error("Invalid arguments.".to_string()),
             }
           },
           "exit" => {
@@ -220,17 +213,13 @@ impl ApronStore {
   }
 
   pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronFrame>)> {
-    self.rooms.rooms.get(room_id).cloned()
+    self.logstore.rooms.rooms.get(room_id).cloned()
   }
 
   pub fn create_room(&mut self, title: Option<String>, description: Option<String>) -> ApronId {
     let id: ApronId = self.logstore.next();
-    let room: ApronRoom = ApronRoom {
-      room_id:     id.clone(),
-      title:       title.clone(),
-      description: description.clone(),
-    };
-    self.rooms.rooms.insert(id.clone(),(room,Vec::new()));
+    let room: ApronRoom = self.logstore.rooms.create_room(&id.clone(),&Some(id.clone()),title,description);
+    let _ = self.logstore.store(&room.to_log(&id));
     id
   }
 
@@ -243,7 +232,7 @@ impl ApronStore {
           return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()));
         } else {
           let id: ApronId = self.logstore.next();
-          let room_id = room_id.clone().unwrap_or_else(|| self.rooms.default_room.clone());
+          let room_id = room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());
           let mut message: ApronFrame = ApronFrame::Message {
             log_id:     Some(id.clone()),
             from:       from.clone(),
@@ -253,13 +242,13 @@ impl ApronStore {
             body:       body.clone(),
             format:     format.clone(),
           };
+          match self.logstore.rooms.append(&req_id,&room_id,&message) {
+            Ok(())   => {},
+            Err(err) => return Err(err),
+          }
           match self.logstore.store(&message.to_log(&id)) {
             Ok(()) => {},
             Err(_) => return Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
-          }
-          match self.rooms.rooms.get_mut(&room_id) {
-            Some((_,room_history)) => room_history.push(message.clone()),
-            None                 => return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Room not found".to_string())),
           }
           if let Err(err) = self.cache_msg(&message) {
             log::warn!("Failed to cache message: {}", err);

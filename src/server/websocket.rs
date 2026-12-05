@@ -1,4 +1,3 @@
-use chrono::Utc;
 use crossbeam_channel::Sender;
 use std::{
   any::Any,
@@ -23,7 +22,13 @@ use crate::protocol::*;
 impl Server {
   pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>, path: &String, server: &Sender<ProcessRequest>, chat: &Sender<ProcessRequest>) {
     println!("WebSocket connected on path: {}", path);
-    let mut agent: ApronAgent = ApronAgent::new(ws_id,Utc::now().timestamp_millis() as u64,chat);
+    let mut agent: ApronAgent = match ApronAgent::new(ws_id,chat) {
+      Ok(agent) => agent,
+      Err(err)  => {
+        log::error!("{}",err);
+        return;
+      },
+    };
     match agent.server_info() {
       Ok(server_info) => if ws.send(Message::Text(server_info.into())).is_err() { return; },
       Err(_) => { return; },

@@ -19,7 +19,9 @@ pub struct ApronLogStore {
   pub sequence: Sequence,
   pub config:   Config,
   pub path:     String,
+  pub rooms:    ApronRooms,
   pub logs:     Vec<ApronLog>,
+
 }
 
 impl ApronLogStore {
@@ -61,6 +63,79 @@ impl ApronLogStore {
     frames
   }
 
+  pub fn history(&self, room_id: &Option<ApronId>, after: &Option<String>, before: &Option<String>, limit: &Option<u64>) -> ApronHistory {
+    let mut logs: Vec<ApronLog> = Vec::new();
+    for log in &self.logs {
+      match log.payload {
+        ApronLogPayload::Room(ref room) => {
+          match room_id {
+            Some(room_id) => if *room_id == room.room_id {
+              logs.push(log.clone());
+            },
+            None => logs.push(log.clone()),
+          }
+        },
+        ApronLogPayload::Frame(ref frame) => {
+          match frame {
+            ApronFrame::Message { room_id: message_room_id, .. } => {
+              match room_id {
+                Some(room_id) => if let Some(message_room_id) = message_room_id && *room_id == *message_room_id {
+                  logs.push(log.clone());
+                },
+                None => logs.push(log.clone()),
+              }
+            },
+            _ => {},
+          }
+        },
+        _ => {},
+      }
+    }
+    let limit = limit.unwrap_or(DEFAULT_APRON_MAX_HISTORY).max(1) as usize;
+    let history_log_id = self.logs.first().map(|l| l.log_id.clone());
+    let after_num: Option<u64> = after.as_deref().and_then(|s| s.parse::<u64>().ok());
+    let before_num: Option<u64> = before.as_deref().and_then(|s| s.parse::<u64>().ok());
+    let start_idx = match after_num {
+      Some(a) => logs.partition_point(|l| l.log_id.parse::<u64>().unwrap_or(0) < a),
+      None => 0,
+    };
+    let end_idx = match before_num {
+      Some(b) => logs.partition_point(|l| l.log_id.parse::<u64>().unwrap_or(0) <= b),
+      None => logs.len(),
+    };
+    let bounded = if start_idx < end_idx { &logs[start_idx..end_idx] } else { &[] };
+    let (slice, more) = if bounded.is_empty() {
+      (&[][..], false)
+    } else if after.is_some() {
+      let take = limit.min(bounded.len());
+      (&bounded[..take], bounded.len() > take)
+    } else {
+      let take = limit.min(bounded.len());
+      let offset = bounded.len() - take;
+      (&bounded[offset..], bounded.len() > take)
+    };
+    let first_log_id = slice.first().map(|l| l.log_id.clone());
+    let last_log_id = slice.last().map(|l| l.log_id.clone());
+    let mut rooms = Vec::new();
+    let mut messages = Vec::new();
+    for entry in slice {
+      match &entry.payload {
+        ApronLogPayload::Room(room) => rooms.push(room.clone()),
+        ApronLogPayload::Frame(frame) => messages.push(frame.clone()),
+        _ => {}
+      }
+    }
+    ApronHistory {
+      rooms:          rooms,
+      messages:       messages,
+      first_log_id:   first_log_id,
+      last_log_id:    last_log_id,
+      more:           Some(more),
+      latest_log_id:  ApronId::new(self.sequence.to_string()),
+      history_log_id: history_log_id,
+    }
+  }
+
   pub fn guests(&mut self) -> ApronGuests {
     log::info!("Restoring guests from Log Store.");
     let mut guests: ApronGuests = Default::default();
@@ -83,47 +158,6 @@ impl ApronLogStore {
     }
     log::info!("Restored {} users from Log Store.",users.len());
     users
-  }
-
-  pub fn rooms(&mut self) -> Option<ApronRooms> {
-    log::info!("Restoring rooms from Log Store.");
-    let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)> = HashMap::new();
-    for entry in &self.logs {
-      if let ApronLogPayload::Room(room) = &entry.payload {
-        rooms.insert(room.room_id.clone(),(room.clone(),Vec::new()));
-      }
-    }
-    let default_room: ApronId = match rooms.keys().filter_map(|id| match id.parse::<u64>() { Ok(timestamp) => Some((timestamp,id)), Err(_) => None }).min_by_key(|(timestamp,_)| *timestamp).map(|(_,id)| id.clone()) {
-      Some(default_room) => default_room,
-      None => {
-        let room_title:       String = self.config.get("default_room_title");
-        let room_description: String = self.config.get("default_room_description");
-        let id: ApronId = self.next();
-        let default_room: ApronRoom = ApronRoom {
-          room_id:     id.clone(),
-          title:       if !room_title.is_empty()       { Some(room_title)       } else { None },
-          description: if !room_description.is_empty() { Some(room_description) } else { None },
-        };
-        rooms.insert(default_room.room_id.clone(),(default_room.clone(),Vec::new()));
-        if self.store(&default_room.to_log(&id)).is_err() { return None }
-        default_room.room_id
-      },
-    };
-    for entry in &self.logs {
-      if let ApronLogPayload::Frame(frame) = &entry.payload {
-        if let ApronFrame::Message { room_id, .. } = frame {
-          let target_room = room_id.as_ref().unwrap_or(&default_room);
-          if let Some((_,history)) = rooms.get_mut(target_room) {
-            history.push(frame.clone());
-          }
-        }
-      }
-    }
-    log::info!("Restored {} rooms from Log Store.",rooms.len());
-    Some(ApronRooms {
-      default_room: default_room,
-      rooms:        rooms,
-    })
   }
 
   pub fn next(&mut self) -> ApronId {
@@ -168,6 +202,7 @@ impl ApronLogStore {
       },
     };
     let mut logs: Vec<ApronLog> = Vec::new();
+    let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)> = HashMap::new();
     for file_path in files {
       let file_path = match file_path {
         Ok(file_path) => file_path,
@@ -189,13 +224,88 @@ impl ApronLogStore {
       match serde_json::from_reader::<_,ApronLog>(reader) {
         Ok(entry) => {
           if let Ok(id) = entry.log_id.parse::<u64>() && id > *sequence { sequence.sequence = id }
-          logs.push(entry);
+          logs.push(entry.clone());
+          match entry.payload {
+            ApronLogPayload::Room(room) => {
+              rooms.insert(room.room_id.clone(),(room.clone(),Vec::new()));
+            },
+            ApronLogPayload::Frame(frame) => {
+              if let ApronFrame::Message { ref room_id, .. } = frame {
+                if let Some(target_room) = room_id.as_ref() && let Some((_,history)) = rooms.get_mut(target_room) {
+                  history.push(frame.clone());
+                }
+              }
+            },
+            _=> {},
+          }
         },
         Err(err)  => log::warn!("Failed to parse {:?}: {}",file_path,err),
       }
     }
     logs.sort_by_key(|entry| entry.log_id.parse::<u64>().unwrap_or(0));
-    Some(Self { sequence: sequence, config: config.clone(), path: path.clone(), logs: logs })
+    let default_room: ApronId = match rooms.keys().filter_map(|id| match id.parse::<u64>() { Ok(timestamp) => Some((timestamp,id)), Err(_) => None }).min_by_key(|(timestamp,_)| *timestamp).map(|(_,id)| id.clone()) {
+      Some(default_room) => default_room,
+      None => {
+        let room_title:       String = config.get("default_room_title");
+        let room_description: String = config.get("default_room_description");
+        let id: ApronId = {
+          let id: u64 = Utc::now().timestamp_millis() as u64;
+          ApronId::new((if id <= *sequence { sequence.next() } else { sequence.sequence = id; id }).to_string())
+        };
+        let default_room: ApronRoom = ApronRoom {
+          room_id:     id.clone(),
+          log_id:      Some(id.clone()),
+          title:       if !room_title.is_empty()       { Some(room_title)       } else { None },
+          description: if !room_description.is_empty() { Some(room_description) } else { None },
+        };
+        rooms.insert(default_room.room_id.clone(),(default_room.clone(),Vec::new()));
+        let room = default_room.to_log(&id);
+        logs.push(room.clone());
+        match File::create(format!("{}/{}.log",path,id)) {
+          Ok(file) => {
+            let mut writer = BufWriter::new(file);
+            match serde_json::to_vec(&room) {
+              Ok(bytes) => {
+                match writer.write_all(&bytes) {
+                  Ok(()) => match writer.flush() {
+                    Ok(()) => {},
+                    Err(err) => {
+                      log::error!("Failed to flush message to disk: {}", err);
+                      return None;
+                    },
+                  },
+                  Err(err) => {
+                    log::error!("Failed to write message to disk: {}",err);
+                    return None;
+                  },
+                }
+              },
+              Err(err) => {
+                log::error!("Failed to serialize frame: {}",err);
+                return None;
+              },
+            }
+          },
+          Err(err) => {
+            log::error!("Failed to open file: {}",err);
+            return None;
+          },
+        }
+        default_room.room_id
+      },
+    };
+    log::info!("Restored {} rooms from Log Store.",rooms.len());
+    let rooms: ApronRooms = ApronRooms {
+      default_room: default_room,
+      rooms:        rooms,
+    };
+    Some(Self {
+      sequence: sequence,
+      config:   config.clone(),
+      path:     path.clone(),
+      rooms:    rooms,
+      logs:     logs,
+    })
   }
 }
 
@@ -214,4 +324,22 @@ pub enum ApronLogPayload {
   Frame(ApronFrame),
   Room(ApronRoom),
   User(ApronUser),
+}
+
+///////////// ApronHistory
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ApronHistory {
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  rooms:          Vec<ApronRoom>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  messages:       Vec<ApronFrame>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  first_log_id:   Option<ApronId>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  last_log_id:    Option<ApronId>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  more:           Option<bool>,
+  latest_log_id:  ApronId,
+  history_log_id: Option<ApronId>,
 }

@@ -19,7 +19,7 @@ pub use error::{ApronError,ApronErrorBody,ApronErrorCode};
 pub use frame::{ApronFrame,BareMessage,WireFrame};
 pub use id::ApronId;
 pub use guests::ApronGuests;
-pub use logstore::{ApronLog,ApronLogPayload,ApronLogStore};
+pub use logstore::{ApronHistory,ApronLog,ApronLogPayload,ApronLogStore};
 pub use opengraph::{ApronOpenGraph,ApronOgMedia};
 pub use result::ApronResult;
 pub use room::{ApronRoom,ApronRooms};

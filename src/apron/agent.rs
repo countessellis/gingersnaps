@@ -13,13 +13,17 @@ pub struct ApronAgent {
 }
 
 impl ApronAgent {
-  pub fn new(conn_id: u64, last: u64, chat: &Sender<ProcessRequest>) -> Self {
-    Self {
+  pub fn new(conn_id: u64, chat: &Sender<ProcessRequest>) -> Result<Self,String> {
+    let last: u64 = match Self::sequence(chat) {
+      Ok(sequence) => sequence,
+      Err(err) => return Err(format!("Failed to get current sequence, communication with Apron failed: {}",err)),
+    };
+    Ok(Self {
       conn_id: conn_id,
       last:    last,
       you:     None,
       chat:    chat.clone(),
-    }
+    })
   }
 
   pub fn process(&mut self, json: &String) -> Option<String> {
@@ -63,6 +67,28 @@ impl ApronAgent {
       Ok(ProcessResponse::ChatFrame(server_frame)) => {
         log::debug!("Received server frame from Apron: {:?} (notice: {})",server_frame,server_frame.to_notification());
         Ok(server_frame.to_notification())
+      },
+      Err(err) => Err(format!("Failed to receive response from Apron: {}",err)),
+      _ => Err(format!("Receive unexpected response from Apron.")),
+    }
+  }
+
+  pub fn sequence(chat: &Sender<ProcessRequest>) -> Result<u64,String> {
+    let (tx,rx) = unbounded::<ProcessResponse>();
+    let server_info = ProcessRequest {
+      command: "sequence".to_string(),
+      args: ProcessArgs::None,
+      sender: tx,
+    };
+    log::debug!("Requesting sequence from Apron.");
+    match chat.send(server_info) {
+      Ok(_) => {},
+      Err(err) =>  return Err(format!("Failed to send request to Apron: {}",err)),
+    }
+    match rx.recv() {
+      Ok(ProcessResponse::Id(sequence)) => {
+        log::debug!("Received sequence from Apron: {}.",sequence);
+        Ok(sequence)
       },
       Err(err) => Err(format!("Failed to receive response from Apron: {}",err)),
       _ => Err(format!("Receive unexpected response from Apron.")),

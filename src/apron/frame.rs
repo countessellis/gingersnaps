@@ -19,6 +19,12 @@ pub enum ApronFrame {
   AuthResult {
     you:       ApronUser,
   },
+  History {
+    room_id: Option<ApronId>,
+    after:   Option<String>,
+    before:  Option<String>,
+    limit:   Option<u64>,
+  },
   Me {
     #[serde(skip_serializing_if = "Option::is_none")]
     name:      Option<String>,
@@ -71,6 +77,7 @@ impl fmt::Display for ApronFrame {
       Self::Auth        { .. } => write!(f,"auth"),
       Self::AuthResult  { .. } => write!(f,"auth result"),
       Self::Me          { .. } => write!(f,"me"),
+      Self::History     { .. } => write!(f,"history"),
       Self::Message     { .. } => write!(f,"message"),
       Self::Ping        { .. } => write!(f,"ping"),
       Self::Pong        { .. } => write!(f,"pong"),
