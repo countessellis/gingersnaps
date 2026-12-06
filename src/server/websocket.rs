@@ -4,14 +4,13 @@ use std::{
   net::TcpStream,
   time::Duration,
 };
-use tiny_http::ReadWrite;
 use tungstenite::{
   Error,
   Message,
   WebSocket,
 };
 
-use super::Server;
+use super::*;
 
 use crate::apron::ApronAgent;
 
@@ -20,7 +19,7 @@ use crate::protocol::*;
 ///////////// Server
 
 impl Server {
-  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>, path: &String, server: &Sender<ProcessRequest>, chat: &Sender<ProcessRequest>) {
+  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn IoStream>>, path: &String, server: &Sender<ProcessRequest>, chat: &Sender<ProcessRequest>) {
     println!("WebSocket connected on path: {}", path);
     let mut agent: ApronAgent = match ApronAgent::new(ws_id,chat) {
       Ok(agent) => agent,
@@ -34,10 +33,9 @@ impl Server {
       Err(_) => { return; },
     }
     if let Some(tcp) = (ws.get_mut() as &mut dyn Any).downcast_mut::<TcpStream>() {
-      let _ = tcp.set_read_timeout(Some(Duration::from_millis(50)));
+      let _ = tcp.set_read_timeout(Some(Duration::from_millis(10)));
     }
     loop {
-      log::debug!("Polling for new messages.");
       for notification in agent.poll() {
         if ws.send(Message::Text(notification.into())).is_err() { return; }
       }
@@ -45,6 +43,9 @@ impl Server {
         Ok(Message::Text(json)) => {
           log::debug!("Received: {}",json);
           if let Some(result) = agent.process(&json.to_string()) {
+            for notification in agent.poll() {
+              if ws.send(Message::Text(notification.into())).is_err() { return; }
+            }
             if ws.send(Message::Text(result.into())).is_err() { return; }
           }
         },
@@ -52,6 +53,7 @@ impl Server {
           println!("WebSocket {} disconnected on path: {}",ws_id,path);
           break;
         },
+        Err(Error::Io(ref e)) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {},
         Err(error) => {
           log::warn!("WebSocket {} read error: {}",ws_id,error);
           break;

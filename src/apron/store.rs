@@ -229,8 +229,8 @@ impl ApronStore {
       ApronFrame::Message { log_id: _, from, message_id, room_id, reply_to, body, format, } => {
         if message_id.is_some() {
           return Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()));
-        } else if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
-          return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()));
+        } else if let Some(body) = &body && body.text.as_deref().unwrap_or("").is_empty() && body.embeds.as_deref().unwrap_or(&[]).is_empty() {
+          return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Text or embeds required".to_string()));
         } else {
           let id: ApronId = self.logstore.next();
           let room_id = room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());

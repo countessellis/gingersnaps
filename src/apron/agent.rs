@@ -15,7 +15,7 @@ pub struct ApronAgent {
 impl ApronAgent {
   pub fn new(conn_id: u64, chat: &Sender<ProcessRequest>) -> Result<Self,String> {
     let last: u64 = match Self::sequence(chat) {
-      Ok(sequence) => sequence,
+      Ok(sequence) => sequence.saturating_sub(1),
       Err(err) => return Err(format!("Failed to get current sequence, communication with Apron failed: {}",err)),
     };
     Ok(Self {
@@ -97,7 +97,7 @@ impl ApronAgent {
   }
 
   pub fn poll(&mut self) -> Vec<String> {
-    log::debug!("Polling for new messages.");
+    if self.you.is_none() { return Vec::new() }
     let (tx,rx) = unbounded::<ProcessResponse>();
     let poll = ProcessRequest {
       command: "poll".to_string(),
@@ -107,7 +107,6 @@ impl ApronAgent {
     if self.chat.send(poll).is_err() { return Vec::new(); }
     match rx.recv() {
       Ok(ProcessResponse::ChatLogs(logs)) => {
-        log::debug!("Polling received {} log entries for connection {}.",logs.len(),self.conn_id);
         let mut notifications: Vec<String> = Vec::new();
         for entry in logs {
           match entry.payload {

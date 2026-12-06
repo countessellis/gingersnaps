@@ -2,8 +2,6 @@ use serde::{Deserialize,Serialize};
 use std::{
   fmt,
 };
-use tiny_http::ReadWrite;
-use tungstenite::{Message,WebSocket};
 
 use super::*;
 
@@ -84,15 +82,6 @@ impl fmt::Display for ApronFrame {
 }
 
 impl ApronFrame {
-  pub fn notify(&self, ws: &mut WebSocket<Box<dyn ReadWrite + Send>>) -> Result<(),tungstenite::Error> {
-    let json = serde_json::to_string(self).unwrap_or_else(|e| {
-      log::error!("Failed to serialize Apron Notification: {}", e);
-      r#"{"id":"","error":{"code":-32603,"message":"Internal error"}}"#.to_string()
-    });
-    log::debug!("Sending Notification: {}",json);
-    ws.send(Message::Text(json.into()))
-  }
-
   pub fn to_notification(&self) -> String {
     serde_json::to_string(self).unwrap_or_else(|e| {
       log::error!("Failed to serialize Apron Notification: {}", e);

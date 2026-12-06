@@ -52,15 +52,11 @@ impl ApronLogStore {
     };
     let mut frames = Vec::new();
     for entry in &self.logs {
-      if let (Ok(id),ApronLogPayload::Frame(_frame)) = (entry.log_id.parse::<u64>(), &entry.payload) {
-        if id >= last {
-          frames.push(entry.clone());
-        }
-      }
+      if let (Ok(id),ApronLogPayload::Frame(_frame)) = (entry.log_id.parse::<u64>(), &entry.payload) && id > last { frames.push(entry.clone()); }
     }
     let oldest = frames.first().map_or("none",|entry| &entry.log_id);
     let newest = frames.last().map_or("none",|entry| &entry.log_id);
-    log::debug!("Poll request, returning {} messages newer than {}, oldest: {}, newest: {}.",frames.len(),last,oldest,newest);
+    if frames.len() > 0 { log::debug!("Poll request, returning {} messages newer than {}, oldest: {}, newest: {}.",frames.len(),last,oldest,newest); }
     frames
   }
 
@@ -164,7 +160,9 @@ impl ApronLogStore {
 
   pub fn next(&mut self) -> ApronId {
     let id: u64 = Utc::now().timestamp_millis() as u64;
-    ApronId::new((if id <= *self.sequence { self.sequence.next() } else { self.sequence.sequence = id; id }).to_string())
+    let id: ApronId = ApronId::new((if id <= *self.sequence { self.sequence.next() } else { self.sequence.sequence = id; id }).to_string());
+    log::debug!("New ApronId create, {}, sequence {}.",id,self.sequence);
+    id
   }
 
   pub fn store(&mut self, entry: &ApronLog) -> Result<(),String> {

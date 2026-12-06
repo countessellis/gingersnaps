@@ -43,6 +43,8 @@ pub(crate) const MODE_LIST:           &[&str] = &[ "server","help"];
 pub(crate) const DEFAULT_MODE:        &str    = "server";
 pub(crate) const DEFAULT_WAIT:        u64     = 0;
 pub(crate) const DEFAULT_LISTEN_ADDR: &str    = "0.0.0.0:17187";
+pub(crate) const MAX_PENDING_CONNS:   usize   = 128;
+pub(crate) const PARSER_WORKERS:      usize   = 8;
 
 // Apron Defaults:
 pub(crate) const APRON_VERSION:                    u64     = 11;

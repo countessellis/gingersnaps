@@ -2,9 +2,10 @@ use crossbeam_channel::{unbounded,Sender};
 use std::{
   collections::HashMap,
 };
-use tiny_http::Request;
 
 use crate::collections::Config;
+
+use super::*;
 
 use crate::apron::*;
 use crate::protocol::*;
@@ -66,34 +67,13 @@ impl Tenants {
     }
   }
 
-  pub(crate) fn by_request(&self, request: &Request) -> Option<Sender<ProcessRequest>> {
-    let host: Option<String> = request.headers().iter().find(|h| h.field.equiv("Host")).map(|h| {
-      let parts: Vec<&str> = h.value.as_str().split(":").collect();
-      parts[0].to_string()
-    });
+  pub(crate) fn by_request(&self, request: &HttpRequest) -> Option<Sender<ProcessRequest>> {
+    let host: Option<String> = request.header("Host").map(|h| h.split(':').next().unwrap_or(h).to_string());
     log::debug!("{:?}",host);
     let label: Option<String> = {
-      let url = request.url();
-      let parts: Vec<&str> = url.split(['?','#']).collect();
-      if parts.len() == 0 {
-        None
-      } else {
-        let path: &str = parts[0].strip_prefix("http:/").unwrap_or(parts[0]).strip_prefix("https:/").unwrap_or(parts[0]);
-        if path.starts_with('/') {
-          let parts: Vec<&str> = path.split("/").collect();
-          if parts.len() == 0 {
-            None
-          } else {
-            if parts[1].trim().is_empty() {
-              None
-            } else {
-              Some(parts[1].trim().to_string())
-            }
-          }
-        } else {
-          None
-        }
-      }
+      let path_part = request.url.split(['?', '#']).next().unwrap_or("");
+      let path = path_part.strip_prefix("http:/").unwrap_or(path_part).strip_prefix("https:/").unwrap_or(path_part);
+      path.strip_prefix('/').and_then(|p| p.split('/').next()).map(str::trim).filter(|s| !s.is_empty()).map(ToString::to_string)
     };
     if let Some(host) = host && self.hosts.contains_key(&host) {
       log::debug!("Found hostname {}.",host);
