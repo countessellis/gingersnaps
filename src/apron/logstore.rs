@@ -17,12 +17,12 @@ use super::*;
 
 #[derive(Clone,Debug)]
 pub struct ApronLogStore {
-  pub sequence: Sequence,
-  pub config:   Config,
-  pub path:     String,
-  pub rooms:    ApronRooms,
-  pub logs:     Vec<ApronLog>,
-
+  pub sequence:       Sequence,
+  pub config:         Config,
+  pub path:           String,
+  pub rooms:          ApronRooms,
+  pub logs:           Vec<ApronLog>,
+  pub known_messages: Vec<ApronId>,
 }
 
 impl ApronLogStore {
@@ -52,7 +52,7 @@ impl ApronLogStore {
     };
     let mut frames = Vec::new();
     for entry in &self.logs {
-      if let (Ok(id),ApronLogPayload::Frame(_frame)) = (entry.log_id.parse::<u64>(), &entry.payload) && id > last { frames.push(entry.clone()); }
+      if let (Ok(id),ApronLogPayload::Message(message)) = (entry.log_id.parse::<u64>(),&entry.payload) && id > last { frames.push(entry.clone()) };
     }
     let oldest = frames.first().map_or("none",|entry| &entry.log_id);
     let newest = frames.last().map_or("none",|entry| &entry.log_id);
@@ -74,17 +74,12 @@ impl ApronLogStore {
             None => rooms.push(room.clone()),
           }
         },
-        ApronLogPayload::Frame(ref frame) => {
-          match frame {
-            ApronFrame::Message { room_id: message_room_id, .. } => {
-              match room_id {
-                Some(room_id) => if let Some(message_room_id) = message_room_id && *room_id == *message_room_id {
-                  logs.push(log.clone());
-                },
-                None => logs.push(log.clone()),
-              }
+        ApronLogPayload::Message(ref message) => {
+          match room_id {
+            Some(room_id) => if let Some(ref message_room_id) = message.room_id && *room_id == *message_room_id {
+              logs.push(log.clone());
             },
-            _ => {},
+            None => logs.push(log.clone()),
           }
         },
         _ => {},
@@ -118,7 +113,7 @@ impl ApronLogStore {
     let mut messages = Vec::new();
     for entry in slice {
       match &entry.payload {
-        ApronLogPayload::Frame(frame) => messages.push(frame.clone()),
+        ApronLogPayload::Message(message) => messages.push(message.clone()),
         _ => {}
       }
     }
@@ -158,6 +153,10 @@ impl ApronLogStore {
     users
   }
 
+  pub fn contains_message(&self, id: &ApronId) -> bool {
+    self.known_messages.contains(&id)
+  }
+
   pub fn next(&mut self) -> ApronId {
     let id: u64 = Utc::now().timestamp_millis() as u64;
     let id: ApronId = ApronId::new((if id <= *self.sequence { self.sequence.next() } else { self.sequence.sequence = id; id }).to_string());
@@ -172,6 +171,7 @@ impl ApronLogStore {
       Err(pos) => pos,
     };
     self.logs.insert(idx, entry.clone());
+    if let ApronLogPayload::Message(ref message) = entry.payload && let Some(ref message_id) = message.message_id { self.known_messages.push(message_id.clone()); }
     match File::create(format!("{}/{}.log",self.path,entry.log_id)) {
       Ok(file) => {
         let mut writer = BufWriter::new(file);
@@ -202,7 +202,8 @@ impl ApronLogStore {
       },
     };
     let mut logs: Vec<ApronLog> = Vec::new();
-    let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)> = HashMap::new();
+    let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronLog>)> = HashMap::new();
+    let mut known_messages: Vec<ApronId> = Vec::new();
     for file_path in files {
       let file_path = match file_path {
         Ok(file_path) => file_path,
@@ -223,20 +224,19 @@ impl ApronLogStore {
       let reader = BufReader::new(file);
       match serde_json::from_reader::<_,ApronLog>(reader) {
         Ok(entry) => {
-          if let Ok(id) = entry.log_id.parse::<u64>() && id > *sequence { sequence.sequence = id }
-          logs.push(entry.clone());
-          match entry.payload {
-            ApronLogPayload::Room(room) => {
-              rooms.insert(room.room_id.clone(),(room.clone(),Vec::new()));
-            },
-            ApronLogPayload::Frame(frame) => {
-              if let ApronFrame::Message { ref room_id, .. } = frame {
-                if let Some(target_room) = room_id.as_ref() && let Some((_,history)) = rooms.get_mut(target_room) {
-                  history.push(frame.clone());
-                }
-              }
-            },
-            _=> {},
+          if let Ok(id) = entry.log_id.parse::<u64>() {
+            if id > *sequence { sequence.sequence = id }
+            logs.push(entry.clone());
+            match entry.payload {
+              ApronLogPayload::Room(room) => {
+                rooms.insert(room.room_id.clone(),(room.clone(),Vec::new()));
+              },
+              ApronLogPayload::Message(ref message) => if let Some(target_room) = message.room_id.as_ref() && let Some((_,history)) = rooms.get_mut(target_room) {
+                history.push(entry.clone());
+                if let Some(ref message_id) = message.message_id { known_messages.push(message_id.clone()) };
+              },
+              _=> {},
+            }
           }
         },
         Err(err)  => log::warn!("Failed to parse {:?}: {}",file_path,err),
@@ -300,11 +300,12 @@ impl ApronLogStore {
       rooms:        rooms,
     };
     Some(Self {
-      sequence: sequence,
-      config:   config.clone(),
-      path:     path.clone(),
-      rooms:    rooms,
-      logs:     logs,
+      sequence:       sequence,
+      config:         config.clone(),
+      path:           path.clone(),
+      rooms:          rooms,
+      logs:           logs,
+      known_messages: known_messages,
     })
   }
 }
@@ -322,6 +323,7 @@ pub struct ApronLog {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub enum ApronLogPayload {
   Frame(ApronFrame),
+  Message(ApronMessage),
   Room(ApronRoom),
   User(ApronUser),
 }
@@ -333,7 +335,7 @@ pub struct ApronHistory {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub rooms:          Vec<ApronRoom>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub messages:       Vec<ApronFrame>,
+  pub messages:       Vec<ApronMessage>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub first_log_id:   Option<ApronId>,
   #[serde(skip_serializing_if = "Option::is_none")]

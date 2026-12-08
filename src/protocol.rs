@@ -18,7 +18,8 @@ pub struct ProcessRequest {
 pub enum ProcessArgs {
   Bytes(Vec<u8>),
   ChatFrame((Option<ApronId>,ApronFrame)),
-  ChatRoom((ApronRoom,Vec<ApronFrame>)),
+  ChatMessage((Option<ApronId>,ApronUser,ApronMessage)),
+  ChatRoom((ApronRoom,Vec<ApronLog>)),
   ChatUser((Option<ApronId>,ApronUser)),
   ChatId(ApronId),
   Id(u64),
@@ -36,7 +37,7 @@ pub enum ProcessResponse {
   ChatHistory(ApronHistory),
   ChatId(ApronId),
   ChatLogs(Vec<ApronLog>),
-  ChatRoom((ApronRoom,Vec<ApronFrame>)),
+  ChatRoom((ApronRoom,Vec<ApronLog>)),
   ChatResult(ApronResult<Value>),
   ChatUser(ApronUser),
   Id(u64),

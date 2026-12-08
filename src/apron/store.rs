@@ -1,6 +1,7 @@
 use crossbeam_channel::Receiver;
 use serde_json::Value;
 use std::{
+  collections::HashMap,
   fs,
   fs::File,
   io::{BufWriter,Write},
@@ -21,6 +22,7 @@ pub struct ApronStore {
   pub users:        ApronUsers,
   pub guests:       ApronGuests,
   pub logstore:     ApronLogStore,
+  pub requests:     HashMap<(ApronId,ApronId),(ApronId,ApronMessage)>,
 }
 
 impl ApronStore {
@@ -60,6 +62,7 @@ impl ApronStore {
       users:        logstore.users(),
       guests:       logstore.guests(),
       logstore:     logstore,
+      requests:     HashMap::new(),
     };
     thread::spawn({
       let requests = requests.clone();
@@ -78,9 +81,9 @@ impl ApronStore {
           "server_info" => ProcessResponse::ChatFrame(self.server.clone()),
           "message" => {
             match request.args {
-              ProcessArgs::ChatFrame((id,frame)) => match id {
+              ProcessArgs::ChatMessage((id,user,message)) => match id {
                 Some(id) => {
-                  match self.append_to_room(&id,&frame) {
+                  match self.append_to_room(&id,&user,&message) {
                     Ok(reply) => ProcessResponse::ChatResult(reply),
                     Err(err)  => ProcessResponse::ChatError(err),
                   }
@@ -213,7 +216,7 @@ impl ApronStore {
     }
   }
 
-  pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronFrame>)> {
+  pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronLog>)> {
     self.logstore.rooms.rooms.get(room_id).cloned()
   }
 
@@ -224,68 +227,41 @@ impl ApronStore {
     id
   }
 
-  pub fn append_to_room(&mut self, req_id: &ApronId, message: &ApronFrame) -> Result<ApronResult<Value>,ApronError> {
-    match message {
-      ApronFrame::Message { log_id: _, from, message_id, room_id, reply_to, body, format, } => {
-        if message_id.is_some() {
-          return Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()));
-        } else if let Some(body) = &body && body.text.as_deref().unwrap_or("").is_empty() && body.embeds.as_deref().unwrap_or(&[]).is_empty() {
-          return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Text or embeds required".to_string()));
-        } else {
-          let id: ApronId = self.logstore.next();
-          let room_id = room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());
-          let mut message: ApronFrame = ApronFrame::Message {
-            log_id:     Some(id.clone()),
-            from:       from.clone(),
-            message_id: Some(id.clone()),
-            room_id:    Some(room_id.clone()),
-            reply_to:   reply_to.clone(),
-            body:       body.clone(),
-            format:     format.clone(),
-          };
-          match self.logstore.rooms.append(&req_id,&room_id,&message) {
-            Ok(())   => {},
-            Err(err) => return Err(err),
-          }
-          match self.logstore.store(&message.to_log(&id)) {
-            Ok(()) => {},
-            Err(_) => return Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
-          }
-          if let Err(err) = self.cache_msg(&message) {
-            log::warn!("Failed to cache message: {}", err);
-          } else {
-            log::debug!("Message cached successfully.");
-          }
-          Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": id })))
-        }
-      },
-      _ => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Something went wrong".to_string())),
-    }
-  }
-
-  pub fn cache_msg(&self, frame: &ApronFrame) -> Result<(),String> {
-    match frame {
-      ApronFrame::Message { message_id: Some(id), .. } => {
-        match File::create(format!("{}/{}.msg",self.path,id)) {
-          Ok(file) => {
-            let mut writer = BufWriter::new(file);
-            match serde_json::to_vec(frame) {
-              Ok(bytes) => {
-                match writer.write_all(&bytes) {
-                  Ok(()) => match writer.flush() {
-                    Ok(()) => Ok(()),
-                    Err(err) => Err(format!("Failed to flush message to disk: {}", err)),
-                  },
-                  Err(err) => Err(format!("Failed to write message to disk: {}",err)),
-                }
-              },
-              Err(err) => Err(format!("Failed to serialize frame: {}",err)),
-            }
-          },
-          Err(err) => Err(format!("Failed to open file: {}",err)),
-        }
+  pub fn append_to_room(&mut self, req_id: &ApronId, from: &ApronUser, message: &ApronMessage) -> Result<ApronResult<Value>,ApronError> {
+    if message.message_id.is_some() {
+      return Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()));
+    } else if let Some(body) = &message.body && body.text.as_deref().unwrap_or("").is_empty() && body.embeds.as_deref().unwrap_or(&[]).is_empty() {
+      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Text or embeds required".to_string()));
+    } else if let Some(ref reply_to) = message.reply_to && !self.logstore.contains_message(&reply_to.message_id) {
+      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Reply to message that doesn't exist".to_string()));
+    } else if let Some((message_id,payload)) = self.requests.get(&(from.user_id.clone(),req_id.clone())) {
+      if payload != message {
+        return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Reused request id".to_string()));
+      } else {
+        Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": message_id })))
       }
-      _ => Err(format!("Only messages can be cached.")),
+    } else {
+      let id: ApronId = self.logstore.next();
+      let room_id = message.room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());
+      let mut log: ApronLog = ApronMessage {
+        log_id:     Some(id.clone()),
+        from:       Some(from.clone()),
+        message_id: Some(id.clone()),
+        room_id:    Some(room_id.clone()),
+        reply_to:   message.reply_to.clone(),
+        body:       message.body.clone(),
+        format:     message.format.clone(),
+      }.to_log(&id);
+      match self.logstore.rooms.append(&req_id,&room_id,&log) {
+        Ok(())   => {},
+        Err(err) => return Err(err),
+      }
+      match self.logstore.store(&log) {
+        Ok(()) => {},
+        Err(_) => return Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
+      }
+      self.requests.insert((from.user_id.clone(),req_id.clone()),(id.clone(),message.clone()));
+      Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": id })))
     }
   }
 }

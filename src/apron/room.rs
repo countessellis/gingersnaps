@@ -41,7 +41,7 @@ impl ApronRoom {
 #[derive(Clone,Debug)]
 pub struct ApronRooms {
   pub default_room: ApronId,
-  pub rooms: HashMap<ApronId,(ApronRoom,Vec<ApronFrame>)>,
+  pub rooms: HashMap<ApronId,(ApronRoom,Vec<ApronLog>)>,
 }
 
 impl ApronRooms {
@@ -51,10 +51,10 @@ impl ApronRooms {
     room
   }
 
-  pub fn append(&mut self, req_id: &ApronId, room_id: &ApronId, frame: &ApronFrame) -> Result<(),ApronError> {
+  pub fn append(&mut self, req_id: &ApronId, room_id: &ApronId, log: &ApronLog) -> Result<(),ApronError> {
     match self.rooms.get_mut(&*room_id) {
       Some((_,room_history)) => {
-        room_history.push(frame.clone());
+        room_history.push(log.clone());
         Ok(())
       },
       None => Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Room not found".to_string())),

@@ -110,9 +110,9 @@ impl ApronAgent {
         let mut notifications: Vec<String> = Vec::new();
         for entry in logs {
           match entry.payload {
-            ApronLogPayload::Frame(frame) => {
-              if let Ok(id) = entry.log_id.parse::<u64>() && self.last < id { self.last = id }
-              notifications.push(frame.to_notification());
+            ApronLogPayload::Message(message) => {
+              if let Some(ref log_id) = message.log_id && let Ok(id) = log_id.parse::<u64>() && self.last < id { self.last = id }
+              notifications.push(ApronFrame::Message(message.clone()).to_notification());
             },
             _ => {},
           }
@@ -204,18 +204,20 @@ impl ApronAgent {
 
   pub fn message(&mut self, id: &Option<ApronId>, frame: &mut ApronFrame) -> Option<String> {
     if let Some(id) = id {
-      match frame {
-        ApronFrame::Message { message_id, body, from, .. } => {
-          *from = self.you.clone();
-          if let Some(body) = body && body.text.is_none() && body.embeds.is_none() {
+      match frame.clone() {
+        ApronFrame::Message(mut message) => {
+          let Some(ref you) = self.you else {
+            return Some(ApronError::new(&id,&ApronErrorCode::Denied,&"Please authenticate before sending".to_string()).to_string());
+          };
+          if let Some(ref body) = message.body && body.text.is_none() && body.embeds.is_none() {
             Some(ApronError::new(&id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()).to_string())
-          } else if message_id.is_some() {
+          } else if message.message_id.is_some() {
             Some(ApronError::new(&id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()).to_string())
           } else {
             let (tx,rx) = unbounded::<ProcessResponse>();
             let message = ProcessRequest {
               command: "message".to_string(),
-              args: ProcessArgs::ChatFrame((Some(id.clone()),frame.clone())),
+              args: ProcessArgs::ChatMessage((Some(id.clone()),you.clone(),message.clone())),
               sender: tx,
             };
             if self.chat.send(message).is_err() { return Some(ApronError::new(&id,&ApronErrorCode::InternalError,&"Failed to process message".to_string()).to_string()) }

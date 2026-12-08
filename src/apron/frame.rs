@@ -26,22 +26,7 @@ pub enum ApronFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     avatar:    Option<String>,
   },
-  Message {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    log_id:     Option<ApronId>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    from:       Option<ApronUser>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    message_id: Option<ApronId>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    room_id:    Option<ApronId>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reply_to:   Option<BareMessage>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    body:       Option<ApronBody>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    format:     Option<String>,
-  },
+  Message(ApronMessage),
   Ping {},
   Pong,
   Server {
@@ -99,7 +84,7 @@ impl ApronFrame {
 
 ///////////// WireFrame
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize,Deserialize,Clone,Debug)]
 pub struct WireFrame {
   #[serde(default)]
   pub id:     Option<ApronId>,
@@ -121,7 +106,7 @@ impl WireFrame {
 
 ///////////// BareMessage
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize,Deserialize,Clone,Debug,PartialEq,Eq)]
 pub struct BareMessage {
   pub message_id: ApronId,
 }

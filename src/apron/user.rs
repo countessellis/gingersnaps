@@ -8,7 +8,7 @@ use super::*;
 
 ///////////// ApronUser
 
-#[derive(Serialize,Deserialize,Clone,Debug)]
+#[derive(Serialize,Deserialize,Clone,Debug,PartialEq,Eq)]
 #[serde(rename_all = "snake_case")]
 pub struct ApronUser {
   pub user_id: ApronId,
