@@ -74,7 +74,7 @@ impl ApronAgent {
   pub fn sequence(chat: &Sender<ProcessRequest>) -> Option<ApronId> {
     let (tx,rx) = unbounded::<ProcessResponse>();
     let server_info = ProcessRequest {
-      command: "sequence".to_string(),
+      command: "last".to_string(),
       args: ProcessArgs::None,
       sender: tx,
     };
@@ -157,9 +157,9 @@ impl ApronAgent {
       };
       if self.chat.send(auth).is_err() { return Some(ApronError::new(&id,&ApronErrorCode::InternalError,&"Failed to process authentication request".to_string()).to_string()) }
       match rx.recv() {
-        Ok(ProcessResponse::ChatUser(user)) => {
+        Ok(ProcessResponse::ChatUser((user,token))) => {
           self.you = Some(user.clone());
-          Some(user.to_result(&id).to_string())
+          Some(user.to_result(&id,&token).to_string())
         },
         Ok(ProcessResponse::ChatError(err)) => Some(err.to_string()),
         _ => Some(ApronError::new(&id,&ApronErrorCode::Unsupported,&"Unsupported auth scheme".to_string()).to_string()),
@@ -182,9 +182,9 @@ impl ApronAgent {
             };
             if self.chat.send(update_user).is_err() { return Some(ApronError::new(&id,&ApronErrorCode::InternalError,&"Failed to process authentication request".to_string()).to_string()) }
             match rx.recv() {
-              Ok(ProcessResponse::ChatUser(user)) => {
+              Ok(ProcessResponse::ChatUser((user,token))) => {
                 self.you = Some(user.clone());
-                Some(user.to_result(&id).to_string())
+                Some(user.to_result(&id,&token).to_string())
               },
               Ok(ProcessResponse::ChatResult(reply)) => Some(reply.to_string()),
               Ok(ProcessResponse::ChatError(err)) => Some(err.to_string()),

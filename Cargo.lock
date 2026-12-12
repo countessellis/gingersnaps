@@ -317,6 +317,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "crossbeam-channel",
+ "data-encoding",
  "env_logger",
  "httparse",
  "log",

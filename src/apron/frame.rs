@@ -13,11 +13,17 @@ use super::*;
 pub enum ApronFrame {
   Auth {
     scheme:    String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token:     Option<String>,
   },
   History {
+    #[serde(skip_serializing_if = "Option::is_none")]
     room_id: Option<ApronId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     after:   Option<ApronId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     before:  Option<ApronId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     limit:   Option<u64>,
   },
   Me {
@@ -32,6 +38,8 @@ pub enum ApronFrame {
   Server {
     apron:        u64,
     auth:         Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signup:       Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     title:        Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

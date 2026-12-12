@@ -39,7 +39,7 @@ pub enum ProcessResponse {
   ChatLogs(Vec<ApronLog>),
   ChatRoom((ApronRoom,Vec<ApronLog>)),
   ChatResult(ApronResult<Value>),
-  ChatUser(ApronUser),
+  ChatUser((ApronUser,Option<ApronToken>)),
   Id(u64),
   Text(String),
   Error(String),

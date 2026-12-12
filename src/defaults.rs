@@ -48,7 +48,8 @@ pub(crate) const PARSER_WORKERS:      usize   = 8;
 
 // Apron Defaults:
 pub(crate) const APRON_VERSION:                    u64     = 11;
-pub(crate) const APRON_SUPPORTED_AUTH:             &[&str] = &["guest"];
+pub(crate) const APRON_SUPPORTED_SIGNUP:           &[&str] = &["guest"];
+pub(crate) const APRON_SUPPORTED_AUTH:             &[&str] = &["token"];
 pub(crate) const DEFAULT_APRON_CAPABILITIES:       &[&str] = &["history"];
 pub(crate) const DEFAULT_APRON_MAX_HISTORY:        u64     = 10000;
 pub(crate) const DEFAULT_APRON_SERVER_TITLE:       &str    = "Gingersnaps";

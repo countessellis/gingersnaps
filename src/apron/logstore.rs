@@ -21,6 +21,7 @@ pub struct ApronLogStore {
   pub config:         Config,
   pub path:           String,
   pub rooms:          ApronRooms,
+  pub users:          ApronUsers,
   pub logs:           Vec<ApronLog>,
   pub known_messages: Vec<ApronId>,
 }
@@ -130,28 +131,8 @@ impl ApronLogStore {
     }
   }
 
-  pub fn guests(&mut self) -> ApronGuests {
-    log::info!("Restoring guests from Log Store.");
-    let mut guests: ApronGuests = Default::default();
-    for entry in &self.logs {
-      if let ApronLogPayload::User(user) = &entry.payload && user.scheme == "guest".to_string() {
-        guests.add_guest(user.clone());
-      }
-    }
-    log::info!("Restored {} guests from Log Store.",guests.len());
-    guests
-  }
-
   pub fn users(&mut self) -> ApronUsers {
-    log::info!("Restoring users from Log Store.");
-    let mut users: ApronUsers = Default::default();
-    for entry in &self.logs {
-      if let ApronLogPayload::User(user) = &entry.payload && user.scheme != "guest".to_string() {
-        users.add_user(user.clone());
-      }
-    }
-    log::info!("Restored {} users from Log Store.",users.len());
-    users
+    self.users.clone()
   }
 
   pub fn contains_message(&self, id: &ApronId) -> bool {
@@ -204,6 +185,7 @@ impl ApronLogStore {
     };
     let mut logs: Vec<ApronLog> = Vec::new();
     let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronLog>)> = HashMap::new();
+    let mut users: ApronUsers = Default::default();
     let mut known_messages: Vec<ApronId> = Vec::new();
     for file_path in files {
       let file_path = match file_path {
@@ -232,6 +214,8 @@ impl ApronLogStore {
               ApronLogPayload::Room(room) => {
                 rooms.insert(room.room_id.clone(),(room.clone(),Vec::new()));
               },
+              ApronLogPayload::User(user) => { users.add_user(&user); },
+              ApronLogPayload::Token(token) => { users.add_token(&token); },
               ApronLogPayload::Message(ref message) => if let Some(target_room) = message.room_id.as_ref() && let Some((_,history)) = rooms.get_mut(target_room) {
                 history.push(entry.clone());
                 if let Some(ref message_id) = message.message_id { known_messages.push(message_id.clone()) };
@@ -305,6 +289,7 @@ impl ApronLogStore {
       config:         config.clone(),
       path:           path.clone(),
       rooms:          rooms,
+      users:          users,
       logs:           logs,
       known_messages: known_messages,
     })
@@ -327,6 +312,7 @@ pub enum ApronLogPayload {
   Message(ApronMessage),
   Room(ApronRoom),
   User(ApronUser),
+  Token(ApronToken),
 }
 
 ///////////// ApronHistory

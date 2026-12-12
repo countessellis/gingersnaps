@@ -18,7 +18,6 @@ pub struct ApronStore {
   pub path:         String,
   pub server:       ApronFrame,
   pub users:        ApronUsers,
-  pub guests:       ApronGuests,
   pub logstore:     ApronLogStore,
   pub requests:     HashMap<(ApronId,ApronId),(ApronId,ApronMessage)>,
 }
@@ -41,6 +40,7 @@ impl ApronStore {
     let server_frame: ApronFrame = ApronFrame::Server {
       apron:        APRON_VERSION,
       auth:         APRON_SUPPORTED_AUTH.iter().map(|auth| auth.to_string()).collect(),
+      signup:       Some(APRON_SUPPORTED_SIGNUP.iter().map(|signup| signup.to_string()).collect()),
       title:        { let title: String = config.get("server_title"); if title.is_empty() { None } else { Some(title) } },
       description:  { let description: String = config.get("server_description"); if description.is_empty() { None } else { Some(description) } },
       capabilities: Some(DEFAULT_APRON_CAPABILITIES.iter().map(|capability| capability.to_string()).collect()),
@@ -58,7 +58,6 @@ impl ApronStore {
       path:         cache_dir.clone(),
       server:       server_frame,
       users:        logstore.users(),
-      guests:       logstore.guests(),
       logstore:     logstore,
       requests:     HashMap::new(),
     };
@@ -97,7 +96,7 @@ impl ApronStore {
               ProcessArgs::ChatFrame((id,frame)) => match id {
                 Some(id) => {
                   match self.auth(&id,&frame) {
-                    Ok(user) => ProcessResponse::ChatUser(user),
+                    Ok((user,token)) => ProcessResponse::ChatUser((user,token)),
                     Err(err) => ProcessResponse::ChatError(err),
                   }
                 },
@@ -109,7 +108,7 @@ impl ApronStore {
           "new_user" => {
             match request.args {
               ProcessArgs::Text(scheme) => match self.new_user(&scheme) {
-                Ok(user) => ProcessResponse::ChatUser(user),
+                Ok((user,token)) => ProcessResponse::ChatUser((user,token)),
                 Err(err) => ProcessResponse::Error(err),
               }
               _ => ProcessResponse::Error("Invalid arguments.".to_string()),
@@ -119,7 +118,7 @@ impl ApronStore {
             match request.args {
               ProcessArgs::ChatUser((id,user)) => match id {
                 Some(id) => match self.update_user(&id,&user) {
-                  Ok(user) => ProcessResponse::ChatUser(user),
+                  Ok(user) => ProcessResponse::ChatUser((user,None)),
                   Err(err) => ProcessResponse::ChatError(err),
                 },
                 _ => ProcessResponse::Error("Request ID required for update_user requests to server.".to_string()),
@@ -172,21 +171,28 @@ impl ApronStore {
     self.logstore.poll(last)
   }
 
-  pub fn auth(&mut self, req_id: &ApronId, request: &ApronFrame) -> Result<ApronUser,ApronError> {
+  pub fn auth(&mut self, req_id: &ApronId, request: &ApronFrame) -> Result<(ApronUser,Option<ApronToken>),ApronError> {
     match request {
-      ApronFrame::Auth { scheme, .. } => {
+      ApronFrame::Auth { scheme, token, .. } => {
         match scheme.as_str() {
           "guest" => {
-             match self.guests.new_guest() {
-               Some(guest) => {
-                 let log_id: ApronId = self.logstore.next();
-                 match self.logstore.store(&guest.to_log(&log_id)) {
-                   Ok(()) => Ok(guest),
-                   Err(_) => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
+             match self.users.new_guest() {
+               Some((guest,token)) => {
+                 let user_log_id: ApronId = self.logstore.next();
+                 let token_log_id: ApronId = self.logstore.next();
+                 if self.logstore.store(&guest.to_log(&user_log_id)).is_ok() && self.logstore.store(&token.to_log(&token_log_id)).is_ok() {
+                   log::debug!("Stored new user ({}) and new token ({}) to log.",user_log_id,token_log_id);
+                   Ok((guest,Some(token)))
+                 } else {
+                   Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string()))
                  }
                },
                None => Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"New guest somehow already exists".to_string())),
              }
+          },
+          "token" => match self.users.verify_token(&token) {
+            Some(user) => Ok((user,None)),
+            None => Err(ApronError::new(&req_id,&ApronErrorCode::Denied,&"Please authenticate before sending".to_string())),
           },
           _ => Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Unsupported auth scheme".to_string())),
         }
@@ -195,11 +201,11 @@ impl ApronStore {
     }
   }
 
-  pub fn new_user(&mut self,scheme: &str) -> Result<ApronUser,String> {
+  pub fn new_user(&mut self,scheme: &str) -> Result<(ApronUser,Option<ApronToken>),String> {
     match scheme {
       "guest" => {
-        match self.guests.new_guest() {
-          Some(guest) => Ok(guest),
+        match self.users.new_guest() {
+          Some((guest,token)) => Ok((guest,Some(token))),
           None        => Err(format!("New guest somehow already exists")),
         }
       },
@@ -208,10 +214,7 @@ impl ApronStore {
   }
 
   pub fn update_user(&mut self, req_id: &ApronId, user: &ApronUser) -> Result<ApronUser,ApronError> {
-    match user.scheme.as_str() {
-      "guest" => self.guests.update_guest(req_id,user),
-      _       => self.users.update_user(req_id,user),
-    }
+    self.users.update_user(req_id,user)
   }
 
   pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronLog>)> {
