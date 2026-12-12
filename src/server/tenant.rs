@@ -1,11 +1,9 @@
 use crossbeam_channel::{unbounded,Sender};
-use std::{
-  collections::HashMap,
+
+use ellis_std::{
+  collections::{Config,HashMap},
+  net::HttpRequest,
 };
-
-use crate::collections::Config;
-
-use super::*;
 
 use crate::apron::*;
 use crate::protocol::*;

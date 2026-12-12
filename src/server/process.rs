@@ -5,6 +5,8 @@ use std::{
 };
 use url::Url;
 
+use ellis_std::net::HttpRequest;
+
 use super::*;
 
 use crate::protocol::*;

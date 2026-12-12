@@ -1,7 +1,6 @@
 use crossbeam_channel::Sender;
 use std::{
   any::Any,
-  net::TcpStream,
   time::Duration,
 };
 use tungstenite::{
@@ -9,6 +8,8 @@ use tungstenite::{
   Message,
   WebSocket,
 };
+
+use ellis_std::net::{IoStream,TcpStream};
 
 use super::*;
 

@@ -6,7 +6,7 @@ use std::{
   thread,
 };
 
-use crate::collections::Config;
+use ellis_std::collections::Config;
 
 use crate::defaults::*;
 use crate::protocol::*;

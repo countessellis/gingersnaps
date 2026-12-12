@@ -2,7 +2,6 @@ pub mod init;
 pub mod logger;
 
 pub mod apron;
-pub mod collections;
 pub mod protocol;
 
 pub(crate) mod config;

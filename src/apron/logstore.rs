@@ -2,12 +2,11 @@ use chrono::Utc;
 use serde::{Deserialize,Serialize};
 use serde_json::Value;
 use std::{
-  collections::HashMap,
   fs::{self,File},
   io::{BufReader,BufWriter,Write},
 };
 
-use crate::collections::{Config,Sequence};
+use ellis_std::collections::{Config,HashMap,Sequence};
 
 use crate::defaults::*;
 

@@ -2,11 +2,8 @@ use data_encoding::BASE32_NOPAD;
 use openssl::rand::rand_bytes;
 use serde::{Deserialize,Serialize};
 use serde_json::Value;
-use std::{
-  collections::HashMap,
-};
 
-use crate::collections::Sequence;
+use ellis_std::collections::{HashMap,Sequence};
 
 use super::*;
 
