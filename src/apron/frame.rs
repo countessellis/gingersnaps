@@ -52,7 +52,13 @@ pub enum ApronFrame {
     ping:         Option<u64>,
   },
   Status {
-    text:     String,
+    text: String,
+  },
+  User {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new: Option<ApronUser>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    you: Option<ApronUser>,
   },
   #[serde(other)]
   Unknown,
@@ -69,6 +75,7 @@ impl fmt::Display for ApronFrame {
       Self::Pong        { .. } => write!(f,"pong"),
       Self::Server      { .. } => write!(f,"server"),
       Self::Status      { .. } => write!(f,"status"),
+      Self::User        { .. } => write!(f,"user"),
       Self::Unknown     { .. } => write!(f,"unknown"),
     }
   }

@@ -55,6 +55,7 @@ impl ApronLogStore {
     let mut frames = Vec::new();
     for entry in &self.logs {
       if let (Some(id),ApronLogPayload::Message(_)) = (entry.log_id.to_time(),&entry.payload) && id > last { frames.push(entry.clone()) };
+      if let (Some(id),ApronLogPayload::User(_)) = (entry.log_id.to_time(),&entry.payload) && id > last { frames.push(entry.clone()) };
     }
     let oldest = frames.first().map_or("none",|entry| &entry.log_id);
     let newest = frames.last().map_or("none",|entry| &entry.log_id);

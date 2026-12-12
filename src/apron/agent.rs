@@ -111,6 +111,14 @@ impl ApronAgent {
               if let Some(ref log_id) = message.log_id && let Some(id) = log_id.to_time() && last < id { self.last = log_id.clone() }
               notifications.push(ApronFrame::Message(message.clone()).to_notification());
             },
+            ApronLogPayload::User(user) => {
+              if let Some(id) = entry.log_id.to_time() && last < id { self.last = entry.log_id.clone() }
+              if let Some(ref you) = self.you && user.user_id == you.user_id {
+                notifications.push(ApronFrame::User { new: None, you: Some(user.clone()) }.to_notification());
+              } else {
+                notifications.push(ApronFrame::User { new: Some(user.clone()), you: None }.to_notification());
+              }
+            },
             _ => {},
           }
         }
