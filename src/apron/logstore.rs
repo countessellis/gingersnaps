@@ -45,14 +45,15 @@ impl ApronLogStore {
     }
   }
 
-  pub fn poll(&self, last: &String) -> Vec<ApronLog> {
-    let last = match last.parse::<u64>() {
-      Ok(last) => last,
-      Err(_) => return Vec::new(),
-    };
+  pub fn last(&self) -> ApronId {
+    ApronId::new(self.sequence.sequence.saturating_sub(1).to_string())
+  }
+
+  pub fn poll(&self, last: &ApronId) -> Vec<ApronLog> {
+    let Some(last) = last.to_time() else { return Vec::new(); };
     let mut frames = Vec::new();
     for entry in &self.logs {
-      if let (Ok(id),ApronLogPayload::Message(message)) = (entry.log_id.parse::<u64>(),&entry.payload) && id > last { frames.push(entry.clone()) };
+      if let (Some(id),ApronLogPayload::Message(_)) = (entry.log_id.to_time(),&entry.payload) && id > last { frames.push(entry.clone()) };
     }
     let oldest = frames.first().map_or("none",|entry| &entry.log_id);
     let newest = frames.last().map_or("none",|entry| &entry.log_id);
@@ -60,7 +61,7 @@ impl ApronLogStore {
     frames
   }
 
-  pub fn history(&self, room_id: &Option<ApronId>, after: &Option<String>, before: &Option<String>, limit: &Option<u64>) -> ApronHistory {
+  pub fn history(&self, room_id: &Option<ApronId>, after: &Option<ApronId>, before: &Option<ApronId>, limit: &Option<u64>) -> ApronHistory {
     log::debug!("Gathering logs.");
     let mut logs: Vec<ApronLog> = Vec::new();
     let mut rooms: Vec<ApronRoom> = Vec::new();
@@ -87,14 +88,14 @@ impl ApronLogStore {
     }
     let limit = limit.unwrap_or(DEFAULT_APRON_MAX_HISTORY).max(1) as usize;
     let history_log_id = self.logs.first().map(|l| l.log_id.clone());
-    let after_num: Option<u64> = after.as_deref().and_then(|s| s.parse::<u64>().ok());
-    let before_num: Option<u64> = before.as_deref().and_then(|s| s.parse::<u64>().ok());
+    let after_num:  Option<u64> = if let Some(after)  = after  { after.to_time()  } else { None };
+    let before_num: Option<u64> = if let Some(before) = before { before.to_time() } else { None };
     let start_idx = match after_num {
-      Some(a) => logs.partition_point(|l| l.log_id.parse::<u64>().unwrap_or(0) < a),
+      Some(a) => logs.partition_point(|l| l.log_id.to_time().unwrap_or(0) < a),
       None => 0,
     };
     let end_idx = match before_num {
-      Some(b) => logs.partition_point(|l| l.log_id.parse::<u64>().unwrap_or(0) <= b),
+      Some(b) => logs.partition_point(|l| l.log_id.to_time().unwrap_or(0) <= b),
       None => logs.len(),
     };
     let bounded = if start_idx < end_idx { &logs[start_idx..end_idx] } else { &[] };
@@ -165,8 +166,8 @@ impl ApronLogStore {
   }
 
   pub fn store(&mut self, entry: &ApronLog) -> Result<(),String> {
-    let id = entry.log_id.parse::<u64>().unwrap_or(0);
-    let idx = match self.logs.binary_search_by_key(&id, |entry| entry.log_id.parse::<u64>().unwrap_or(0)) {
+    let id = entry.log_id.to_time().unwrap_or(0);
+    let idx = match self.logs.binary_search_by_key(&id, |entry| entry.log_id.to_time().unwrap_or(0)) {
       Ok(pos)  => pos + 1,
       Err(pos) => pos,
     };
@@ -224,7 +225,7 @@ impl ApronLogStore {
       let reader = BufReader::new(file);
       match serde_json::from_reader::<_,ApronLog>(reader) {
         Ok(entry) => {
-          if let Ok(id) = entry.log_id.parse::<u64>() {
+          if let Some(id) = entry.log_id.to_time() {
             if id > *sequence { sequence.sequence = id }
             logs.push(entry.clone());
             match entry.payload {
@@ -242,8 +243,8 @@ impl ApronLogStore {
         Err(err)  => log::warn!("Failed to parse {:?}: {}",file_path,err),
       }
     }
-    logs.sort_by_key(|entry| entry.log_id.parse::<u64>().unwrap_or(0));
-    let default_room: ApronId = match rooms.keys().filter_map(|id| match id.parse::<u64>() { Ok(timestamp) => Some((timestamp,id)), Err(_) => None }).min_by_key(|(timestamp,_)| *timestamp).map(|(_,id)| id.clone()) {
+    logs.sort_by_key(|entry| entry.log_id.to_time().unwrap_or(0));
+    let default_room: ApronId = match rooms.keys().filter_map(|id| match id.to_time() { Some(timestamp) => Some((timestamp,id)), None => None }).min_by_key(|(timestamp,_)| *timestamp).map(|(_,id)| id.clone()) {
       Some(default_room) => default_room,
       None => {
         let room_title:       String = config.get("default_room_title");

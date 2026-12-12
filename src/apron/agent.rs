@@ -7,17 +7,14 @@ use super::*;
 
 pub struct ApronAgent {
   pub conn_id: u64,
-  pub last:    u64,
+  pub last:    ApronId,
   pub you:     Option<ApronUser>,
   pub chat:    Sender<ProcessRequest>,
 }
 
 impl ApronAgent {
   pub fn new(conn_id: u64, chat: &Sender<ProcessRequest>) -> Result<Self,String> {
-    let last: u64 = match Self::sequence(chat) {
-      Ok(sequence) => sequence.saturating_sub(1),
-      Err(err) => return Err(format!("Failed to get current sequence, communication with Apron failed: {}",err)),
-    };
+    let last: ApronId = Self::sequence(chat).unwrap_or(ApronId::new(0.to_string()));
     Ok(Self {
       conn_id: conn_id,
       last:    last,
@@ -74,7 +71,7 @@ impl ApronAgent {
     }
   }
 
-  pub fn sequence(chat: &Sender<ProcessRequest>) -> Result<u64,String> {
+  pub fn sequence(chat: &Sender<ProcessRequest>) -> Option<ApronId> {
     let (tx,rx) = unbounded::<ProcessResponse>();
     let server_info = ProcessRequest {
       command: "sequence".to_string(),
@@ -84,24 +81,24 @@ impl ApronAgent {
     log::debug!("Requesting sequence from Apron.");
     match chat.send(server_info) {
       Ok(_) => {},
-      Err(err) =>  return Err(format!("Failed to send request to Apron: {}",err)),
+      Err(_) =>  return None,
     }
     match rx.recv() {
-      Ok(ProcessResponse::Id(sequence)) => {
+      Ok(ProcessResponse::ChatId(sequence)) => {
         log::debug!("Received sequence from Apron: {}.",sequence);
-        Ok(sequence)
+        Some(sequence)
       },
-      Err(err) => Err(format!("Failed to receive response from Apron: {}",err)),
-      _ => Err(format!("Receive unexpected response from Apron.")),
+      _ => None,
     }
   }
 
   pub fn poll(&mut self) -> Vec<String> {
     if self.you.is_none() { return Vec::new() }
+    let last: u64 = self.last.to_time().unwrap_or(0);
     let (tx,rx) = unbounded::<ProcessResponse>();
     let poll = ProcessRequest {
       command: "poll".to_string(),
-      args: ProcessArgs::Text(self.last.to_string()),
+      args: ProcessArgs::ChatId(self.last.clone()),
       sender: tx,
     };
     if self.chat.send(poll).is_err() { return Vec::new(); }
@@ -111,7 +108,7 @@ impl ApronAgent {
         for entry in logs {
           match entry.payload {
             ApronLogPayload::Message(message) => {
-              if let Some(ref log_id) = message.log_id && let Ok(id) = log_id.parse::<u64>() && self.last < id { self.last = id }
+              if let Some(ref log_id) = message.log_id && let Some(id) = log_id.to_time() && last < id { self.last = log_id.clone() }
               notifications.push(ApronFrame::Message(message.clone()).to_notification());
             },
             _ => {},
@@ -130,12 +127,12 @@ impl ApronAgent {
     if let Some(id) = id {
       log::debug!("Processing history request.");
       let (tx,rx) = unbounded::<ProcessResponse>();
-      let poll = ProcessRequest {
+      let history = ProcessRequest {
         command: "history".to_string(),
         args: ProcessArgs::ChatFrame((Some(id.clone()),frame.clone())),
         sender: tx,
       };
-      if self.chat.send(poll).is_err() { return None; }
+      if self.chat.send(history).is_err() { return None; }
       match rx.recv() {
         Ok(ProcessResponse::ChatHistory(history)) => {
           log::debug!("History contains {} rooms and {} messages.",history.rooms.len(),history.messages.len());
@@ -205,7 +202,7 @@ impl ApronAgent {
   pub fn message(&mut self, id: &Option<ApronId>, frame: &mut ApronFrame) -> Option<String> {
     if let Some(id) = id {
       match frame.clone() {
-        ApronFrame::Message(mut message) => {
+        ApronFrame::Message(message) => {
           let Some(ref you) = self.you else {
             return Some(ApronError::new(&id,&ApronErrorCode::Denied,&"Please authenticate before sending".to_string()).to_string());
           };

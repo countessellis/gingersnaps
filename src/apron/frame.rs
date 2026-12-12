@@ -16,8 +16,8 @@ pub enum ApronFrame {
   },
   History {
     room_id: Option<ApronId>,
-    after:   Option<String>,
-    before:  Option<String>,
+    after:   Option<ApronId>,
+    before:  Option<ApronId>,
     limit:   Option<u64>,
   },
   Me {

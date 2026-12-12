@@ -61,4 +61,11 @@ impl ApronId {
       id: (Utc::now().timestamp_millis() as u64).to_string(),
     }
   }
+
+  pub fn to_time(&self) -> Option<u64> {
+    match self.id.parse::<u64>() {
+      Ok(id) => Some(id),
+      _ => None,
+    }
+  }
 }

@@ -3,8 +3,6 @@ use serde_json::Value;
 use std::{
   collections::HashMap,
   fs,
-  fs::File,
-  io::{BufWriter,Write},
   thread,
 };
 
@@ -93,7 +91,7 @@ impl ApronStore {
               _ => ProcessResponse::Error("Invalid server arguments.".to_string()),
             }
           },
-          "sequence" => ProcessResponse::Id(*self.logstore.sequence),
+          "last" => ProcessResponse::ChatId(ApronId::new(self.logstore.last())),
           "auth" => {
             match request.args {
               ProcessArgs::ChatFrame((id,frame)) => match id {
@@ -148,7 +146,7 @@ impl ApronStore {
           },
           "history"|"poll"  => {
             match request.args {
-              ProcessArgs::Text(last) => ProcessResponse::ChatLogs(self.poll(&last)),
+              ProcessArgs::ChatId(last) => ProcessResponse::ChatLogs(self.poll(&last)),
               ProcessArgs::ChatFrame((_,ApronFrame::History { room_id, after, before, limit } )) => ProcessResponse::ChatHistory(self.logstore.history(&room_id,&after,&before,&limit)),
               _ => ProcessResponse::Error("Invalid arguments.".to_string()),
             }
@@ -170,7 +168,7 @@ impl ApronStore {
     }
   }
   
-  pub fn poll(&self, last: &String) -> Vec<ApronLog> {
+  pub fn poll(&self, last: &ApronId) -> Vec<ApronLog> {
     self.logstore.poll(last)
   }
 
@@ -243,7 +241,7 @@ impl ApronStore {
     } else {
       let id: ApronId = self.logstore.next();
       let room_id = message.room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());
-      let mut log: ApronLog = ApronMessage {
+      let log: ApronLog = ApronMessage {
         log_id:     Some(id.clone()),
         from:       Some(from.clone()),
         message_id: Some(id.clone()),
