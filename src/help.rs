@@ -19,6 +19,7 @@ impl fmt::Display for Help {
       format!(" Server Settings"),
       format!(""),
       format!("  --cache_dir <DIR>                        Cache directory (default: {})",DEFAULT_CACHE_DIR),
+      format!("  --clean-cache                            Clean out the cache on startup, for a clean server (default: false)"),
       format!("  --listen_addr <ADDR>                     IP address and port to listen on (default: {})",DEFAULT_LISTEN_ADDR),
       format!("  --tenants <TENANTS>                      A comma separated list of config files for individual tenants within the server (default: none)"),
       format!(""),

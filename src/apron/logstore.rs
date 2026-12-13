@@ -22,7 +22,7 @@ pub struct ApronLogStore {
   pub rooms:          ApronRooms,
   pub users:          ApronUsers,
   pub logs:           Vec<ApronLog>,
-  pub known_messages: Vec<ApronId>,
+  pub known_messages: HashMap<ApronId,ApronId>,
 }
 
 impl ApronLogStore {
@@ -136,7 +136,7 @@ impl ApronLogStore {
   }
 
   pub fn contains_message(&self, id: &ApronId) -> bool {
-    self.known_messages.contains(&id)
+    self.known_messages.contains_key(id)
   }
 
   pub fn next(&mut self) -> ApronId {
@@ -146,6 +146,23 @@ impl ApronLogStore {
     id
   }
 
+  pub fn update_message(&mut self, req_id: &ApronId, from: &ApronUser, message: &ApronMessage) -> Result<ApronMessage,ApronError> {
+    let new_log_id: ApronId = self.next();
+    match self.rooms.update_message(req_id,from,&new_log_id,message) {
+      Ok(new_message) => {
+        let new_log = new_message.to_log(&new_log_id);
+        match self.store(&new_log) {
+          Ok(())   => Ok(new_message),
+          Err(err) => {
+            log::error!("Failed to store message: {}",err);
+            Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to commit delete".to_string()))
+          },
+        }
+      },
+      Err(err) => Err(err),
+    }
+  }
+
   pub fn store(&mut self, entry: &ApronLog) -> Result<(),String> {
     let id = entry.log_id.to_time().unwrap_or(0);
     let idx = match self.logs.binary_search_by_key(&id, |entry| entry.log_id.to_time().unwrap_or(0)) {
@@ -153,7 +170,7 @@ impl ApronLogStore {
       Err(pos) => pos,
     };
     self.logs.insert(idx, entry.clone());
-    if let ApronLogPayload::Message(ref message) = entry.payload && let Some(ref message_id) = message.message_id { self.known_messages.push(message_id.clone()); }
+    if let ApronLogPayload::Message(ref message) = entry.payload && let Some(ref message_id) = message.message_id && let Some(ref room_id) = message.room_id { self.known_messages.insert(message_id.clone(),room_id.clone()); }
     match File::create(format!("{}/{}.log",self.path,entry.log_id)) {
       Ok(file) => {
         let mut writer = BufWriter::new(file);
@@ -184,9 +201,9 @@ impl ApronLogStore {
       },
     };
     let mut logs: Vec<ApronLog> = Vec::new();
-    let mut rooms: HashMap<ApronId,(ApronRoom,Vec<ApronLog>)> = HashMap::new();
+    let mut rooms: HashMap<ApronId,(ApronRoom,ApronMessages)> = HashMap::new();
     let mut users: ApronUsers = Default::default();
-    let mut known_messages: Vec<ApronId> = Vec::new();
+    let mut known_messages: HashMap<ApronId,ApronId> = HashMap::new();
     for file_path in files {
       let file_path = match file_path {
         Ok(file_path) => file_path,
@@ -211,14 +228,12 @@ impl ApronLogStore {
             if id > *sequence { sequence.sequence = id }
             logs.push(entry.clone());
             match entry.payload {
-              ApronLogPayload::Room(room) => {
-                rooms.insert(room.room_id.clone(),(room.clone(),Vec::new()));
-              },
+              ApronLogPayload::Room(room) => { rooms.insert(room.room_id.clone(),(room.clone(),Default::default())); },
               ApronLogPayload::User(user) => { users.add_user(&user); },
               ApronLogPayload::Token(token) => { users.add_token(&token); },
               ApronLogPayload::Message(ref message) => if let Some(target_room) = message.room_id.as_ref() && let Some((_,history)) = rooms.get_mut(target_room) {
-                history.push(entry.clone());
-                if let Some(ref message_id) = message.message_id { known_messages.push(message_id.clone()) };
+                history.push(&message.clone());
+                if let Some(ref message_id) = message.message_id { known_messages.insert(message_id.clone(),target_room.clone()); };
               },
               _=> {},
             }
@@ -243,7 +258,7 @@ impl ApronLogStore {
           title:       if !room_title.is_empty()       { Some(room_title)       } else { None },
           description: if !room_description.is_empty() { Some(room_description) } else { None },
         };
-        rooms.insert(default_room.room_id.clone(),(default_room.clone(),Vec::new()));
+        rooms.insert(default_room.room_id.clone(),(default_room.clone(),Default::default()));
         let room = default_room.to_log(&id);
         logs.push(room.clone());
         match File::create(format!("{}/{}.log",path,id)) {
@@ -281,8 +296,9 @@ impl ApronLogStore {
     };
     log::info!("Restored {} rooms from Log Store.",rooms.len());
     let rooms: ApronRooms = ApronRooms {
-      default_room: default_room,
-      rooms:        rooms,
+      default_room:   default_room,
+      rooms:          rooms,
+      known_messages: known_messages.clone(),
     };
     Some(Self {
       sequence:       sequence,

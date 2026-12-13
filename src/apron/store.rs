@@ -30,6 +30,21 @@ impl ApronStore {
       log::error!("Cache directory not defined in config, Apron Store cannot be initialized.");
       return Err(format!("Cache directory not defined in config, Apron Store cannot be initialized"));
     }
+    if matches!(config.get("clean_cache").trim().to_ascii_lowercase().as_str(),"true"|"1"|"yes"|"on") {
+      log::info!("Cleaning old cache.");
+      if let Ok(entries) = fs::read_dir(&cache_dir) {
+        for entry in entries.flatten() {
+          let entry_path = entry.path();
+          if let Ok(file_type) = entry.file_type() {
+            if file_type.is_dir() {
+              let _ = fs::remove_dir_all(&entry_path);
+            } else {
+              let _ = fs::remove_file(&entry_path);
+            }
+          }
+        }
+      }
+    }
     match fs::create_dir_all(&cache_dir) {
       Ok(()) => log::info!("Created cache directory {} if absent.",cache_dir),
       Err(_) => {
@@ -217,7 +232,7 @@ impl ApronStore {
     self.users.update_user(req_id,user)
   }
 
-  pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,Vec<ApronLog>)> {
+  pub fn get_room(&self, room_id: &ApronId) -> Option<(ApronRoom,ApronMessages)> {
     self.logstore.rooms.rooms.get(room_id).cloned()
   }
 
@@ -228,40 +243,46 @@ impl ApronStore {
     id
   }
 
-  pub fn append_to_room(&mut self, req_id: &ApronId, from: &ApronUser, message: &ApronMessage) -> Result<ApronResult<Value>,ApronError> {
-    if message.message_id.is_some() {
-      return Err(ApronError::new(&req_id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()));
-    } else if let Some(body) = &message.body && body.text.as_deref().unwrap_or("").is_empty() && body.embeds.as_deref().unwrap_or(&[]).is_empty() {
-      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Text or embeds required".to_string()));
-    } else if let Some(ref reply_to) = message.reply_to && !self.logstore.contains_message(&reply_to.message_id) {
-      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Reply to message that doesn't exist".to_string()));
-    } else if let Some((message_id,payload)) = self.requests.get(&(from.user_id.clone(),req_id.clone())) {
-      if payload != message {
+  pub fn append_to_room(&mut self, req_id: &ApronId, from: &ApronUser, req_message: &ApronMessage) -> Result<ApronResult<Value>,ApronError> {
+    if let Some((message_id,payload)) = self.requests.get(&(from.user_id.clone(),req_id.clone())) {
+      if payload != req_message {
         return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Reused request id".to_string()));
       } else {
         Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": message_id })))
       }
+    } else if let Some(body) = &req_message.body && body.text.as_deref().unwrap_or("").is_empty() && body.embeds.as_deref().unwrap_or(&[]).is_empty() {
+      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Text or embeds required".to_string()));
+    } else if req_message.message_id.is_none() && req_message.deleted.is_some() {
+      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Deleted can't be set on message creation".to_string()));
+    } else if let Some(ref reply_to) = req_message.reply_to && !self.logstore.contains_message(&reply_to.message_id) {
+      return Err(ApronError::new(&req_id,&ApronErrorCode::InvalidParams,&"Reply to message that doesn't exist".to_string()));
+    } else if let Some(message_id) = req_message.message_id.clone() {
+      match self.logstore.update_message(req_id,from,req_message) {
+        Ok(_) => Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": message_id }))),
+        Err(err)    => Err(err),
+      }
     } else {
       let id: ApronId = self.logstore.next();
-      let room_id = message.room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());
-      let log: ApronLog = ApronMessage {
+      let room_id = req_message.room_id.clone().unwrap_or_else(|| self.logstore.rooms.default_room.clone());
+      let new_message: ApronMessage = ApronMessage {
         log_id:     Some(id.clone()),
         from:       Some(from.clone()),
         message_id: Some(id.clone()),
         room_id:    Some(room_id.clone()),
-        reply_to:   message.reply_to.clone(),
-        body:       message.body.clone(),
-        format:     message.format.clone(),
-      }.to_log(&id);
-      match self.logstore.rooms.append(&req_id,&room_id,&log) {
+        reply_to:   req_message.reply_to.clone(),
+        body:       req_message.body.clone(),
+        format:     req_message.format.clone(),
+        deleted:    None,
+      };
+      match self.logstore.rooms.append_message(&req_id,&room_id,&new_message) {
         Ok(())   => {},
         Err(err) => return Err(err),
       }
-      match self.logstore.store(&log) {
+      match self.logstore.store(&new_message.to_log(&id)) {
         Ok(()) => {},
         Err(_) => return Err(ApronError::new(&req_id,&ApronErrorCode::InternalError,&"Failed to create user".to_string())),
       }
-      self.requests.insert((from.user_id.clone(),req_id.clone()),(id.clone(),message.clone()));
+      self.requests.insert((from.user_id.clone(),req_id.clone()),(id.clone(),req_message.clone()));
       Ok(ApronResult::new(&req_id,&serde_json::json!({ "message_id": id })))
     }
   }

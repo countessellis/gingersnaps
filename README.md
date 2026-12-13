@@ -26,6 +26,7 @@ Options:
  Server Settings
 
   --cache_dir <DIR>                        Cache directory (default: cache)
+  --clean-cache                            Clean out the cache on startup, for a clean server (default: false)
   --listen_addr <ADDR>                     IP address and port to listen on (default: 0.0.0.0:17187)
   --tenants <TENANTS>                      A comma separated list of config files for individual tenants within the server (default: none)
 

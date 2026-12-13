@@ -1,4 +1,4 @@
-use ellis_std::collections::{Config,Configurator,HashMap};
+use ellis_std::collections::{Config,ConfigFlag,Configurator,HashMap};
 
 use crate::util;
 
@@ -27,7 +27,9 @@ pub(crate) fn init() -> Config {
       "-V".to_string(),
     ],
     arguments: Vec::new(),
-    switches: HashMap::new(),
+    switches: HashMap::from([
+      ("--clean-cache".to_string(),ConfigFlag::new("clean_cache",false,Some("true"))),
+    ]),
     flags: HashMap::new(),
   };
   configurator.to_config()

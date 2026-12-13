@@ -216,8 +216,6 @@ impl ApronAgent {
           };
           if let Some(ref body) = message.body && body.text.is_none() && body.embeds.is_none() {
             Some(ApronError::new(&id,&ApronErrorCode::InvalidParams,&"Body or embeds required".to_string()).to_string())
-          } else if message.message_id.is_some() {
-            Some(ApronError::new(&id,&ApronErrorCode::Unsupported,&"Message editing unsupported".to_string()).to_string())
           } else {
             let (tx,rx) = unbounded::<ProcessResponse>();
             let message = ProcessRequest {

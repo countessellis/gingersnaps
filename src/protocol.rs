@@ -37,7 +37,7 @@ pub enum ProcessResponse {
   ChatHistory(ApronHistory),
   ChatId(ApronId),
   ChatLogs(Vec<ApronLog>),
-  ChatRoom((ApronRoom,Vec<ApronLog>)),
+  ChatRoom((ApronRoom,ApronMessages)),
   ChatResult(ApronResult<Value>),
   ChatUser((ApronUser,Option<ApronToken>)),
   Id(u64),

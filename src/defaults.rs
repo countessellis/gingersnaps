@@ -45,12 +45,13 @@ pub(crate) const DEFAULT_WAIT:        u64     = 0;
 pub(crate) const DEFAULT_LISTEN_ADDR: &str    = "0.0.0.0:17187";
 pub(crate) const MAX_PENDING_CONNS:   usize   = 128;
 pub(crate) const PARSER_WORKERS:      usize   = 8;
+pub(crate) const MAX_FRAME_SIZE:      usize   = 32768;
 
 // Apron Defaults:
 pub(crate) const APRON_VERSION:                    u64     = 11;
 pub(crate) const APRON_SUPPORTED_SIGNUP:           &[&str] = &["guest"];
 pub(crate) const APRON_SUPPORTED_AUTH:             &[&str] = &["token"];
-pub(crate) const DEFAULT_APRON_CAPABILITIES:       &[&str] = &["history"];
+pub(crate) const DEFAULT_APRON_CAPABILITIES:       &[&str] = &["edit","history"];
 pub(crate) const DEFAULT_APRON_MAX_HISTORY:        u64     = 10000;
 pub(crate) const DEFAULT_APRON_SERVER_TITLE:       &str    = "Gingersnaps";
 pub(crate) const DEFAULT_APRON_SERVER_DESCRIPTION: &str    = "A Gingersnaps Server";
