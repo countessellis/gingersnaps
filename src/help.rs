@@ -1,8 +1,9 @@
 use std::fmt;
 
-use crate::util;
-
-use ellis_std::collections::{Fields,HashMap};
+use ellis_std::{
+  collections::{Fields,HashMap},
+  util,
+};
 
 use crate::defaults::*;
 
@@ -37,7 +38,7 @@ impl fmt::Display for Help {
       format!("  --version | -V                           Display version"),
     ];
     let fields: Fields = Fields::new(&HashMap::from([
-      ("RUNAS",util::bin_name()),
+      ("RUNAS",util::bin_name(BUILD_NAME)),
       ("DESCRIPTION",DESCRIPTION.to_string()),
       ("DETAILS",details.join("\n")),
       ("COPYRIGHT",COPYRIGHT.to_string()),

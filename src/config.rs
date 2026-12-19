@@ -1,6 +1,7 @@
-use ellis_std::collections::{Config,ConfigFlag,Configurator,HashMap};
-
-use crate::util;
+use ellis_std::{
+  collections::{Config,ConfigFlag,Configurator,HashMap},
+  util,
+};
 
 use crate::defaults::*;
 
@@ -9,7 +10,7 @@ use crate::defaults::*;
 pub(crate) fn init() -> Config {
   let configurator = Configurator {
     defaults: HashMap::from([
-      ("ranas".to_string(),util::bin_name()),
+      ("ranas".to_string(),util::bin_name(BUILD_NAME)),
       ("cache_dir".to_string(),DEFAULT_CACHE_DIR.to_string()),
       ("listen_addr".to_string(),DEFAULT_LISTEN_ADDR.to_string()),
       ("server_title".to_string(),DEFAULT_APRON_SERVER_TITLE.to_string()),
