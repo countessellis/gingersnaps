@@ -7,6 +7,7 @@ use std::{
 use ellis_std::{
   collections::Config,
   net::{HttpRequest,IoStream,TcpListener,TcpStream},
+  sync::lock::Lock,
   protocol::Tenants,
 };
 
@@ -21,6 +22,7 @@ use ellis_std::subsystems::apron::ApronStore;
 pub(crate) struct Server {
   pub(crate) config:  Config,
   pub(crate) tenants: Tenants,
+  pub(crate) _lock:   Option<Lock>,
 }
 
 impl Server {
@@ -28,10 +30,20 @@ impl Server {
     log::info!("Initializing Chat Engine...");
     let config: Config = config::init();
     log::debug!("{}",config);
+    let lock: Option<Lock> = if !config.get("cache_dir").is_empty() {
+      match Lock::acquire_lock(&format!("{}/{}",config.get("cache_dir"),DEFAULT_LOCK_FILE)) {
+        Ok(lock) => Some(lock),
+        Err(err) => {
+          log::error!("Failed to get lock, proceeding without: {}",err);
+          None
+        },
+      }
+    } else { None };
     let tenants: Tenants = Tenants::new(&config,ApronStore::init);
     Ok(Self {
-      config: config.clone(),
+      config:  config.clone(),
       tenants: tenants,
+      _lock:   lock,
     })
   }
 

@@ -46,6 +46,7 @@ pub(crate) const DEFAULT_LISTEN_ADDR: &str    = "0.0.0.0:17187";
 pub(crate) const MAX_PENDING_CONNS:   usize   = 128;
 pub(crate) const PARSER_WORKERS:      usize   = 8;
 pub(crate) const MAX_FRAME_SIZE:      usize   = 32768;
+pub(crate) const DEFAULT_LOCK_FILE:   &str    = ".gingersnaps.lock";
 
 // Apron Defaults:
 pub(crate) const APRON_VERSION:                    u64     = 11;
