@@ -13,7 +13,6 @@ use crate::config;
 use super::*;
 
 use crate::defaults::*;
-use crate::protocol::*;
 
 ///////////// Server
 
@@ -37,7 +36,6 @@ impl Server {
   pub(crate) fn listen(&mut self) {
     let (tcp_tx, tcp_rx) = bounded::<TcpStream>(MAX_PENDING_CONNS);
     let (incoming_tx,incoming_rx) = unbounded::<HttpRequest>();
-    let (server_tx,server_rx) = unbounded::<ProcessRequest>();
     let listen_addr = self.config.get("listen_addr").clone();
     let listener = match TcpListener::bind(&listen_addr) {
       Ok(listener) => listener,
@@ -79,12 +77,10 @@ impl Server {
     thread::spawn({
       let tenants = self.tenants.clone();
       move || {
-        Self::process(&incoming_rx,server_tx,&tenants);
+        Self::process(&incoming_rx,&tenants);
       }
     });
     loop {
-      self.housekeeping(&server_rx);
-      if server_rx.is_empty() { thread::sleep(Duration::from_secs(DEFAULT_WAIT)); }
     }
   }
 }

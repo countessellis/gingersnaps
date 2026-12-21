@@ -1,21 +1,22 @@
-use crossbeam_channel::{Receiver,Sender};
+use crossbeam_channel::Receiver;
 use std::{
   thread,
   time::Duration,
 };
 use url::Url;
 
-use ellis_std::net::HttpRequest;
+use ellis_std::{
+  net::HttpRequest,
+};
 
 use super::*;
 
-use crate::protocol::*;
 use crate::defaults::*;
 
 ///////////// Server
 
 impl Server {
-  pub(crate) fn process(incoming: &Receiver<HttpRequest>, server: Sender<ProcessRequest>, tenants: &Tenants) {
+  pub(crate) fn process(incoming: &Receiver<HttpRequest>, tenants: &Tenants) {
     let mut ws_id: u64 = 0;
     for request in incoming.iter() {
       if let Some(remote) = request.remote_addr {
@@ -34,7 +35,6 @@ impl Server {
           };
           ws_id += 1;
           thread::spawn({
-            let server = server.clone();
             let chat = tenant.clone();
             let ws_id  = ws_id;
             move || {
@@ -49,7 +49,7 @@ impl Server {
                   let accept_key = tungstenite::handshake::derive_accept_key(key.as_bytes());
                   let server_hdr = format!("{}/{}", APP_NAME, VERSION_ID);
                   match request.upgrade_websocket(&accept_key,&server_hdr,Duration::from_millis(10)) {
-                    Ok(mut ws) => Self::websocket(ws_id,&mut ws,&path,&server,&chat),
+                    Ok(mut ws) => Self::websocket(ws_id,&mut ws,&path,&chat),
                     Err(err) => log::warn!("WebSocket {} upgrade failed: {}", ws_id, err),
                   }
                 }

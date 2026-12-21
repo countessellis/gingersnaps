@@ -6,22 +6,21 @@ use ellis_std::{
 };
 
 use crate::apron::*;
-use crate::protocol::*;
 
 ///////////// Tenants
 
 #[derive(Clone,Debug)]
 pub(crate) struct Tenants {
   pub(crate) hosts:  HashMap<String,String>,
-  pub(crate) labels: HashMap<String,Sender<ProcessRequest>>,
+  pub(crate) labels: HashMap<String,Sender<SubsystemRequest>>,
 }
 
 impl Tenants {
   pub(crate) fn new(config: &Config) -> Self {
     let tenants: String = config.get("tenants");
     let mut hosts:  HashMap<String,String> = HashMap::new();
-    let mut labels: HashMap<String,Sender<ProcessRequest>> = HashMap::new();
-    let (tx,rx) = unbounded::<ProcessRequest>();
+    let mut labels: HashMap<String,Sender<SubsystemRequest>> = HashMap::new();
+    let (tx,rx) = unbounded::<SubsystemRequest>();
     match ApronStore::init(&config,rx) {
       Ok(()) => {
         log::info!("Initialized Apron Store for default tenant.");
@@ -44,7 +43,7 @@ impl Tenants {
       };
       tenant_config.set(&"cache_dir".to_string(),&format!("{}/{}",config.get("cache_dir"),label));
       log::debug!("{}",tenant_config);
-      let (tx,rx) = unbounded::<ProcessRequest>();
+      let (tx,rx) = unbounded::<SubsystemRequest>();
       match ApronStore::init(&tenant_config,rx) {
         Ok(()) => {
           log::info!("Initialized Apron Store for tenant '{}'.",label);
@@ -65,7 +64,7 @@ impl Tenants {
     }
   }
 
-  pub(crate) fn by_request(&self, request: &HttpRequest) -> Option<Sender<ProcessRequest>> {
+  pub(crate) fn by_request(&self, request: &HttpRequest) -> Option<Sender<SubsystemRequest>> {
     let host: Option<String> = request.header("Host").map(|h| h.split(':').next().unwrap_or(h).to_string());
     log::debug!("{:?}",host);
     let label: Option<String> = {
@@ -84,7 +83,7 @@ impl Tenants {
     self.by_label(&"default".to_string())
   }
 
-  pub(crate) fn by_hostname(&self, host: &String) -> Option<Sender<ProcessRequest>> {
+  pub(crate) fn by_hostname(&self, host: &String) -> Option<Sender<SubsystemRequest>> {
     log::debug!("Looking for tenant for hostname {}.",host);
     if let Some(label) = self.hosts.get(host) {
       self.by_label(&label)
@@ -93,7 +92,7 @@ impl Tenants {
     }
   }
 
-  pub(crate) fn by_label(&self, label: &String) -> Option<Sender<ProcessRequest>> {
+  pub(crate) fn by_label(&self, label: &String) -> Option<Sender<SubsystemRequest>> {
     log::debug!("Looking for tenant for label {}.",label);
     if let Some(tenant) = self.labels.get(label) {
       Some(tenant.clone())

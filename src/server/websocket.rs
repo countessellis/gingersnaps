@@ -9,18 +9,19 @@ use tungstenite::{
   WebSocket,
 };
 
-use ellis_std::net::{IoStream,TcpStream};
+use ellis_std::{
+  net::{IoStream,TcpStream},
+  protocol::*,
+};
 
 use super::*;
 
 use crate::apron::ApronAgent;
 
-use crate::protocol::*;
-
 ///////////// Server
 
 impl Server {
-  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn IoStream>>, path: &String, server: &Sender<ProcessRequest>, chat: &Sender<ProcessRequest>) {
+  pub(crate) fn websocket(ws_id: u64, ws: &mut WebSocket<Box<dyn IoStream>>, path: &String, chat: &Sender<SubsystemRequest>) {
     println!("WebSocket connected on path: {}", path);
     let mut agent: ApronAgent = match ApronAgent::new(ws_id,chat) {
       Ok(agent) => agent,
