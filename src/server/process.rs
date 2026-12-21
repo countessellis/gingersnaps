@@ -7,6 +7,7 @@ use url::Url;
 
 use ellis_std::{
   net::HttpRequest,
+  protocol::Tenants,
 };
 
 use super::*;

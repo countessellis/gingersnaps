@@ -7,12 +7,14 @@ use std::{
 use ellis_std::{
   collections::Config,
   net::{HttpRequest,IoStream,TcpListener,TcpStream},
+  protocol::Tenants,
 };
+
 use crate::config;
 
-use super::*;
-
 use crate::defaults::*;
+
+use crate::apron::ApronStore;
 
 ///////////// Server
 
@@ -26,7 +28,7 @@ impl Server {
     log::info!("Initializing Chat Engine...");
     let config: Config = config::init();
     log::debug!("{}",config);
-    let tenants: Tenants = Tenants::new(&config);
+    let tenants: Tenants = Tenants::new(&config,ApronStore::init);
     Ok(Self {
       config: config.clone(),
       tenants: tenants,
