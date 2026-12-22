@@ -42,16 +42,21 @@ jobs:
 
       - name: Prepare Standalone Binary
         run: |
-          cp target/${{ matrix.target }}/release/gingersnaps gingersnaps-linux-${{ matrix.target }}
-          sha256sum gingersnaps-linux-${{ matrix.target }} > gingersnaps-linux-${{ matrix.target }}.sha256
-
+          RELEASE_DIR="target/${{ matrix.target }}/release"
+          mkdir -p dist
+          for dep_file in "$RELEASE_DIR"/*.d; do
+            bin_name=$(basename "$dep_file" .d)
+            if [ -f "$RELEASE_DIR/$bin_name" ] && [ -x "$RELEASE_DIR/$bin_name" ]; then
+              cp "$RELEASE_DIR/$bin_name" "dist/${bin_name}-linux-${{ matrix.target }}"
+              (cd dist && sha256sum "${bin_name}-linux-${{ matrix.target }}" > "${bin_name}-linux-${{ matrix.target }}.sha256")
+            fi
+          done
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.target }}
-          path: |
-            gingersnaps-linux-${{ matrix.target }}*
+          path: dist/*
 
   publish:
     name: Publish GitHub Release
