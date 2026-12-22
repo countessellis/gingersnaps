@@ -1,37 +1,32 @@
-[package]
-name = "gingersnaps"
+[workspace]
+members = ["gingersnaps-server"]
+default-members = ["gingersnaps-server"]
+resolver = "3"
+
+[workspace.package]
 license = "MIT"
 authors = ["Bethany Davis <ellis@despoena.com>"]
-description = "An Apron compatible system in the spirit of BBSs, newsgroups, and forums."
 repository = "https://github.com/countessellis/gingersnaps"
 version = "0.1.0"
 edition = "2024"
-default-run = "gingersnaps"
 
-[lib]
-name = "gingersnaps"
-path = "src/lib.rs"
-
-[dependencies]
+[workspace.dependencies]
 chrono = "0.4"
 crossbeam-channel = "0.5"
 data-encoding = "2.11"
+#ellis-std = { git = "https://github.com/countessellis/ellis-std", branch = "prime" }
+ellis-std = { version = "0.1", path = "../ellis-std" }
 env_logger = "0.11"
 httparse = "1.10"
 log = "0.4"
 mimalloc = "0.1"
 nu-ansi-term = "0.50"
+openssl = "0.10"
 regex = "1.13"
-serde = { version = "1.0", features = ["derive"] }
+serde = "1.0"
 serde_json = "1.0"
-openssl = { version = "0.10", features = ["vendored"] }
 tungstenite = "0.30"
 url = "2.5"
-#ellis-std = { git = "https://github.com/countessellis/ellis-std", branch = "prime", features = ["websocket"] }
-ellis-std = { version = "0.1", path = "../ellis-std", features = ["secretsdb"] }
-
-[build-dependencies]
-chrono = "0.4"
 
 [profile.dev]
 opt-level = 1
@@ -46,3 +41,4 @@ panic = "abort"
 debug-assertions = false
 overflow-checks = false
 package."*".opt-level = "s"
+

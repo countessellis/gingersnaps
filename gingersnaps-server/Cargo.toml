@@ -1,0 +1,47 @@
+[package]
+name = "gingersnaps-server"
+description = "An Apron compatible system in the spirit of BBSs, newsgroups, and forums."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+default-run = "gingersnaps-server"
+
+[lib]
+name = "gingersnaps_server"
+path = "src/lib.rs"
+
+[dependencies]
+chrono = { workspace = true }
+crossbeam-channel = { workspace = true }
+data-encoding = { workspace = true }
+env_logger = { workspace = true }
+httparse = { workspace = true }
+log = { workspace = true }
+mimalloc = { workspace = true }
+nu-ansi-term = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+openssl = { workspace = true, features = ["vendored"] }
+tungstenite = { workspace = true }
+url = { workspace = true }
+ellis-std = { workspace = true, features = ["secretsdb","websocket"] }
+
+[build-dependencies]
+chrono = { workspace = true }
+
+[profile.dev]
+opt-level = 1
+debug = true
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+debug-assertions = false
+overflow-checks = false
+package."*".opt-level = "s"
