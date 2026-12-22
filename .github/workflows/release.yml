@@ -38,7 +38,7 @@ jobs:
           tool: cargo-zigbuild
 
       - name: Build release binary
-        run: cargo zigbuild --release --target ${{ matrix.target }}
+        run: cargo zigbuild --release --bins --target ${{ matrix.target }}
 
       - name: Prepare Standalone Binary
         run: |
