@@ -37,6 +37,7 @@ pub(crate) const REDACT_LOG_LIST:              &str                             
 pub(crate) const DEFAULT_CONFIG_DIR:  &str = "config";
 pub(crate) const DEFAULT_CONFIG_FILE: &str = "gingersnaps.cfg";
 pub(crate) const DEFAULT_CACHE_DIR:   &str = "cache";
+pub(crate) const DEFAULT_VAULT_FILE:  &str = "gingersnaps.bier";
 
 // Gingersnaps Defaults:
 pub(crate) const MODE_LIST:           &[&str] = &[ "server","help"];

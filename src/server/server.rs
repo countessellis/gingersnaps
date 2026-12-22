@@ -15,14 +15,18 @@ use crate::config;
 
 use crate::defaults::*;
 
-use ellis_std::subsystems::apron::ApronStore;
+use ellis_std::{
+  databases::secretsdb::*,
+  subsystems::apron::ApronStore,
+};
 
 ///////////// Server
 
 pub(crate) struct Server {
-  pub(crate) config:  Config,
-  pub(crate) tenants: Tenants,
-  pub(crate) _lock:   Option<Lock>,
+  pub(crate) config:     Config,
+  pub(crate) tenants:    Tenants,
+  pub(crate) subsystems: Subsystems,
+  pub(crate) _lock:      Option<Lock>,
 }
 
 impl Server {
@@ -40,10 +44,22 @@ impl Server {
       }
     } else { None };
     let tenants: Tenants = Tenants::new(&config,ApronStore::init);
+    let mut subsystems: Subsystems = Default::default();
+    let passphrase: PassphraseSecret = match PassphraseSecret::prompt("Please provide the passphrase to unlock or create the bier:") {
+      Ok(passphrase) => passphrase,
+      Err(err) => return Err(format!("{}",err)),
+    };
+    let hostname: String = config.get("hostnames").split(',').next().unwrap_or("").to_string();
+    let bier_config: SecretsDBConfig = SecretsDBConfig { path: config.get("vault_path"), hostname: hostname, passphrase: passphrase };
+    match SecretsDB::init(&bier_config,subsystems.add("secrets")) {
+      Ok(()) => (),
+      Err(err)  => return Err(format!("Failed to initialize vault: {}",err)),
+    }
     Ok(Self {
-      config:  config.clone(),
-      tenants: tenants,
-      _lock:   lock,
+      config:     config.clone(),
+      tenants:    tenants,
+      subsystems: subsystems,
+      _lock:      lock,
     })
   }
 

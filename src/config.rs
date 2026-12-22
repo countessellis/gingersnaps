@@ -12,6 +12,7 @@ pub(crate) fn init() -> Config {
     defaults: HashMap::from([
       ("ranas".to_string(),util::bin_name(BUILD_NAME)),
       ("cache_dir".to_string(),DEFAULT_CACHE_DIR.to_string()),
+      ("vault_path".to_string(),format!("{}/{}",DEFAULT_CACHE_DIR,DEFAULT_VAULT_FILE)),
       ("listen_addr".to_string(),DEFAULT_LISTEN_ADDR.to_string()),
       ("server_title".to_string(),DEFAULT_APRON_SERVER_TITLE.to_string()),
       ("server_description".to_string(),DEFAULT_APRON_SERVER_DESCRIPTION.to_string()),
