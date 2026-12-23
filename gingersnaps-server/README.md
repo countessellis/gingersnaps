@@ -16,7 +16,7 @@ An Apron compatible system in the spirit of BBSs, newsgroups, and forums.
 ## Usage
 
 ```
-Usage: gingersnaps [(OPTIONS)]
+Usage: gingersnaps-server [(OPTIONS)]
 
   An Apron compatible system in the spirit of BBSs, newsgroups, and forums.
 
@@ -27,8 +27,11 @@ Options:
  Server Settings
 
   --cache_dir <DIR>                        Cache directory (default: cache)
+  --cert <OPTION>                          Certificate handling (gen means generate if unknown, path means load the file as PEM (default: gen)
   --clean-cache                            Clean out the cache on startup, for a clean server (default: false)
+  --key <OPTION>                           Private key handling (gen means generate if unknown, path means load the file as PEM (default: gen)
   --listen_addr <ADDR>                     IP address and port to listen on (default: 0.0.0.0:17187)
+  --secure or --insecure                   Enable or disable TLS on listener (default: disabled)
   --tenants <TENANTS>                      A comma separated list of config files for individual tenants within the server (default: none)
 
 Apron Setting

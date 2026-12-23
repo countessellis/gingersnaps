@@ -31,17 +31,3 @@ ellis-std = { workspace = true, features = ["secretsdb","websocket"] }
 
 [build-dependencies]
 chrono = { workspace = true }
-
-[profile.dev]
-opt-level = 1
-debug = true
-
-[profile.release]
-opt-level = 3
-strip = true
-lto = true
-codegen-units = 1
-panic = "abort"
-debug-assertions = false
-overflow-checks = false
-package."*".opt-level = "s"

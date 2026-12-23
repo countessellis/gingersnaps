@@ -40,14 +40,17 @@ pub(crate) const DEFAULT_CACHE_DIR:   &str = "cache";
 pub(crate) const DEFAULT_VAULT_FILE:  &str = "gingersnaps.bier";
 
 // Gingersnaps Defaults:
-pub(crate) const MODE_LIST:           &[&str] = &[ "server","help"];
-pub(crate) const DEFAULT_MODE:        &str    = "server";
-pub(crate) const DEFAULT_WAIT:        u64     = 0;
-pub(crate) const DEFAULT_LISTEN_ADDR: &str    = "0.0.0.0:17187";
-pub(crate) const MAX_PENDING_CONNS:   usize   = 128;
-pub(crate) const PARSER_WORKERS:      usize   = 8;
-pub(crate) const MAX_FRAME_SIZE:      usize   = 32768;
-pub(crate) const DEFAULT_LOCK_FILE:   &str    = ".gingersnaps.lock";
+pub(crate) const MODE_LIST:             &[&str] = &[ "server","help"];
+pub(crate) const DEFAULT_MODE:          &str    = "server";
+pub(crate) const DEFAULT_WAIT:          u64     = 0;
+pub(crate) const DEFAULT_LISTEN_ADDR:   &str    = "0.0.0.0:17187";
+pub(crate) const DEFAULT_LISTEN_SECURE: bool    = false;
+pub(crate) const DEFAULT_LISTEN_CERT:   &str    = "gen";
+pub(crate) const DEFAULT_LISTEN_KEY:    &str    = "gen";
+pub(crate) const MAX_PENDING_CONNS:     usize   = 128;
+pub(crate) const PARSER_WORKERS:        usize   = 8;
+pub(crate) const MAX_FRAME_SIZE:        usize   = 32768;
+pub(crate) const DEFAULT_LOCK_FILE:     &str    = ".gingersnaps.lock";
 
 // Apron Defaults:
 pub(crate) const APRON_VERSION:                    u64     = 11;

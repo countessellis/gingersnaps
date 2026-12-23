@@ -14,6 +14,9 @@ pub(crate) fn init() -> Config {
       ("cache_dir".to_string(),DEFAULT_CACHE_DIR.to_string()),
       ("vault_path".to_string(),format!("{}/{}",DEFAULT_CACHE_DIR,DEFAULT_VAULT_FILE)),
       ("listen_addr".to_string(),DEFAULT_LISTEN_ADDR.to_string()),
+      ("secure".to_string(),DEFAULT_LISTEN_SECURE.to_string()),
+      ("cert".to_string(),DEFAULT_LISTEN_CERT.to_string()),
+      ("key".to_string(),DEFAULT_LISTEN_KEY.to_string()),
       ("server_title".to_string(),DEFAULT_APRON_SERVER_TITLE.to_string()),
       ("server_description".to_string(),DEFAULT_APRON_SERVER_DESCRIPTION.to_string()),
       ("server_welcome".to_string(),DEFAULT_APRON_SERVER_WELCOME.to_string()),
@@ -31,6 +34,8 @@ pub(crate) fn init() -> Config {
     arguments: Vec::new(),
     switches: HashMap::from([
       ("--clean-cache".to_string(),ConfigFlag::new("clean_cache",false,Some("true"))),
+      ("--insecure".to_string(),ConfigFlag::new("secure",false,Some("false"))),
+      ("--secure".to_string(),ConfigFlag::new("secure",false,Some("true"))),
     ]),
     flags: HashMap::new(),
   };
