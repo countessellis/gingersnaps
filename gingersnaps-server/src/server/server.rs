@@ -43,7 +43,8 @@ impl Server {
         },
       }
     } else { None };
-    let tenants: Tenants = Tenants::new(&config,ApronStore::init);
+    let mut tenants: Tenants = Tenants::new(&config,ApronStore::init);
+    tenants.finalize();
     let mut subsystems: Subsystems = Default::default();
     let passphrase: PassphraseSecret = match PassphraseSecret::prompt("Please provide the passphrase to unlock or create the bier:") {
       Ok(passphrase) => passphrase,
@@ -54,6 +55,11 @@ impl Server {
     match SecretsDB::init(&bier_config,subsystems.add("secrets")) {
       Ok(()) => (),
       Err(err)  => return Err(format!("Failed to initialize vault: {}",err)),
+    }
+    subsystems.finalize();
+    match tenants.certs_from_db(&subsystems.channel("secrets")) {
+      Ok(()) => {},
+      Err(err) => log::error!("Failed to load certs from database: {}",err),
     }
     Ok(Self {
       config:     config.clone(),
@@ -110,7 +116,8 @@ impl Server {
         Self::process(&incoming_rx,&tenants);
       }
     });
-    loop {
-    }
+    ellis_std::protocol::wait_for_shutdown();
+    log::info!("Shutting down server...");
+    std::thread::sleep(Duration::from_millis(250));
   }
 }

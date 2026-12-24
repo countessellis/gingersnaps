@@ -19,7 +19,7 @@ data-encoding = { workspace = true }
 env_logger = { workspace = true }
 httparse = { workspace = true }
 log = { workspace = true }
-mimalloc = { workspace = true }
+mimalloc = { workspace = true, features = ["secure", "override"] }
 nu-ansi-term = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
