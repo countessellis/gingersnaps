@@ -6,8 +6,8 @@ use std::{
 
 use ellis_std::{
   collections::Config,
-  net::{HttpRequest,IoStream,TcpListener,TcpStream},
-  sync::lock::Lock,
+  net::{HttpRequest,IoStream,TlsAcceptor,TcpListener,TcpStream},
+  sync::{Arc,lock::Lock},
   protocol::Tenants,
 };
 
@@ -97,13 +97,27 @@ impl Server {
         }
       }
     });
+    let tls_acceptor: Option<Arc<TlsAcceptor>> = match TlsAcceptor::new(&self.tenants.certs) {
+      Ok(tls_acceptor) => Some(Arc::new(tls_acceptor)),
+      Err(_) => None,
+    };
     for _ in 0..PARSER_WORKERS {
-      let tcp_rx = tcp_rx.clone();
-      let incoming_tx = incoming_tx.clone();
+      let tcp_rx       = tcp_rx.clone();
+      let incoming_tx  = incoming_tx.clone();
+      let tls_acceptor = tls_acceptor.clone();
       thread::spawn(move || {
         for stream in tcp_rx.iter() {
           if stream.set_read_timeout(Some(Duration::from_secs(5))).is_err() || stream.set_write_timeout(Some(Duration::from_secs(5))).is_err() { continue; }
-          let io_stream: Box<dyn IoStream> = Box::new(stream);
+          let io_stream: Box<dyn IoStream> = match &tls_acceptor {
+            Some(acceptor) => match acceptor.accept(stream) {
+              Ok(tls_stream) => tls_stream,
+              Err(err) => {
+                log::debug!("TLS handshake failed: {}", err);
+                continue;
+              },
+            },
+            None => Box::new(stream),
+          };
           match HttpRequest::from_stream(io_stream) {
             Ok(request) => if incoming_tx.send(request).is_err() { break; },
             Err(err) => log::debug!("Ignored invalid or timed-out HTTP request: {}", err),
