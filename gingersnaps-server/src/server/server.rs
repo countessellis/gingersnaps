@@ -43,7 +43,7 @@ impl Server {
         },
       }
     } else { None };
-    let mut tenants: Tenants = Tenants::new(&config,ApronStore::init);
+    let mut tenants: Tenants = ApronStore::gen_tenants(&config);
     tenants.finalize();
     let mut subsystems: Subsystems = Default::default();
     let passphrase: PassphraseSecret = match PassphraseSecret::prompt("Please provide the passphrase to unlock or create the bier:") {
@@ -57,9 +57,11 @@ impl Server {
       Err(err)  => return Err(format!("Failed to initialize vault: {}",err)),
     }
     subsystems.finalize();
-    match tenants.certs_from_db(&subsystems.channel("secrets")) {
-      Ok(()) => {},
-      Err(err) => log::error!("Failed to load certs from database: {}",err),
+    if config.get_as_bool("secure").unwrap_or(DEFAULT_LISTEN_SECURE) {
+      match tenants.certs_from_db(&subsystems.channel("secrets")) {
+        Ok(()) => {},
+        Err(err) => log::error!("Failed to load certs from database: {}",err),
+      }
     }
     Ok(Self {
       config:     config.clone(),
